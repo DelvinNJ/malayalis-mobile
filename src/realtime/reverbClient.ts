@@ -48,12 +48,26 @@ export function subscribeToUserOrders({
   )}?protocol=7&client=js&version=8.4.0&flash=false`;
 
   const broadcastingAuthUrl = API_BASE_URL.replace(/\/v1\/?$/, '/broadcasting/auth');
+  const originMatch = API_BASE_URL.match(/^(https?:\/\/[^/]+)/i);
+  const originHeader = originMatch
+    ? originMatch[1]
+    : `${wsScheme === 'wss' ? 'https' : 'http'}://${host}`;
 
   let ws: WebSocket | null = null;
   let closedManually = false;
 
   try {
-    ws = new WebSocket(wsUrl);
+    // React Native's native WebSocket supports passing custom headers (3rd arg)
+    // so Laravel Reverb's strict `allowed_origins` check succeeds on mobile.
+    ws = new (WebSocket as unknown as new (
+      url: string,
+      protocols?: string | string[] | null,
+      options?: { headers?: Record<string, string> }
+    ) => WebSocket)(wsUrl, null, {
+      headers: {
+        Origin: originHeader,
+      },
+    });
   } catch {
     onConnectionChange?.(false);
     return () => {};
