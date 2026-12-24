@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  Platform,
+  ActivityIndicator,
+  Alert,
   StatusBar,
   StyleSheet,
   Text,
@@ -9,18 +10,112 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { ArrowLeft, ShieldCheck, ShoppingBag } from 'lucide-react-native';
+import {
+  GoogleSignin,
+  isCancelledResponse,
+  isErrorWithCode,
+  isSuccessResponse,
+  statusCodes,
+} from '@react-native-google-signin/google-signin';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ShieldCheck,
+  ShoppingBag,
+} from 'lucide-react-native';
+import {
+  configureGoogleSignIn,
+  isGoogleAuthConfigured,
+} from '../config/googleAuth';
+import { APP_INFO, APP_VERSION_LABEL } from '../config/appInfo';
 import { useAppStore } from '../stores/useAppStore';
 import { colors, radius, spacing } from '../theme/theme';
 
 export function AuthScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const signInDemoUser = useAppStore((s) => s.signInDemoUser);
+  const completeGoogleSignIn = useAppStore((s) => s.completeGoogleSignIn);
 
-  const handleSignIn = (provider: 'google' | 'apple') => {
-    signInDemoUser(provider);
-    navigation.goBack();
+  const [signingIn, setSigningIn] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const configured = isGoogleAuthConfigured();
+
+  const handleGoogleSignIn = async () => {
+    setErrorMsg(null);
+
+    if (!configured) {
+      Alert.alert(
+        'Google Client ID Needed',
+        'Paste your Google Web Client ID into src/config/googleAuth.ts (matching GOOGLE_CLIENT_ID in Laravel .env) and rebuild the app.'
+      );
+      return;
+    }
+
+    setSigningIn(true);
+    try {
+      configureGoogleSignIn();
+      await GoogleSignin.hasPlayServices({
+        showPlayServicesUpdateDialog: true,
+      });
+
+      const response = await GoogleSignin.signIn();
+
+      if (isCancelledResponse(response)) {
+        setSigningIn(false);
+        return;
+      }
+
+      if (!isSuccessResponse(response)) {
+        setErrorMsg('Google Sign-In did not complete. Please try again.');
+        setSigningIn(false);
+        return;
+      }
+
+      const idToken = response.data.idToken;
+      if (!idToken) {
+        setErrorMsg(
+          'Google did not return an ID token. Verify that GOOGLE_WEB_CLIENT_ID is a "Web application" OAuth Client ID.'
+        );
+        setSigningIn(false);
+        return;
+      }
+
+      await completeGoogleSignIn(idToken);
+      navigation.goBack();
+    } catch (error: any) {
+      if (isErrorWithCode(error)) {
+        if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+          setSigningIn(false);
+          return;
+        }
+        if (error.code === statusCodes.IN_PROGRESS) {
+          setErrorMsg('Sign-in is already in progress.');
+        } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+          setErrorMsg(
+            'Google Play Services is not available or outdated on this device.'
+          );
+        } else if (
+          error.code === '10' ||
+          String(error.message || '').includes('DEVELOPER_ERROR')
+        ) {
+          setErrorMsg(
+            'Google Sign-In configuration error (Code 10). Check that your Android OAuth Client ID has package com.iumamiapp and your debug SHA-1 fingerprint.'
+          );
+        } else {
+          setErrorMsg(error.message || 'Google Sign-In failed.');
+        }
+      } else {
+        const serverMessage =
+          error?.response?.data?.message ||
+          error?.response?.data?.errors?.id_token?.[0] ||
+          error?.message ||
+          'Could not connect to the iUMAMi server. Ensure Laravel is running and adb reverse is active.';
+        setErrorMsg(serverMessage);
+      }
+    } finally {
+      setSigningIn(false);
+    }
   };
 
   return (
@@ -41,7 +136,8 @@ export function AuthScreen() {
         <Text style={styles.logoText}>iUMAMi</Text>
         <Text style={styles.tagline}>AUTHENTIC KERALA FLAVORS • MALTA</Text>
         <Text style={styles.desc}>
-          Order authentic food, fresh spices, and daily groceries from trusted stores across Malta with live order tracking.
+          Order authentic food, fresh spices, and daily groceries from trusted
+          stores across Malta with live order tracking.
         </Text>
       </View>
 
@@ -56,32 +152,39 @@ export function AuthScreen() {
           Fast, passwordless sign-in with your Google account
         </Text>
 
+        {!configured && (
+          <View style={styles.warningBox}>
+            <AlertCircle size={16} color={colors.warning} />
+            <Text style={styles.warningText}>
+              Setup required: add your Google Web Client ID in{' '}
+              <Text style={styles.mono}>src/config/googleAuth.ts</Text> and{' '}
+              <Text style={styles.mono}>.env</Text>.
+            </Text>
+          </View>
+        )}
+
+        {errorMsg && (
+          <View style={styles.errorBox}>
+            <AlertCircle size={16} color={colors.danger} />
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          </View>
+        )}
+
         <TouchableOpacity
           activeOpacity={0.88}
-          onPress={() => handleSignIn('google')}
-          style={styles.googleBtn}
+          disabled={signingIn}
+          onPress={handleGoogleSignIn}
+          style={[styles.googleBtn, signingIn && styles.googleBtnDisabled]}
         >
-          <Text style={styles.googleMark}>G</Text>
-          <Text style={styles.googleText}>Continue with Google</Text>
+          {signingIn ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Text style={styles.googleMark}>G</Text>
+          )}
+          <Text style={styles.googleText}>
+            {signingIn ? 'Signing in with Google...' : 'Continue with Google'}
+          </Text>
         </TouchableOpacity>
-
-        {Platform.OS === 'ios' ? (
-          <TouchableOpacity
-            activeOpacity={0.88}
-            onPress={() => handleSignIn('apple')}
-            style={styles.appleBtn}
-          >
-            <Text style={styles.appleText}>Continue with Apple</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            activeOpacity={0.88}
-            onPress={() => handleSignIn('apple')}
-            style={styles.appleBtn}
-          >
-            <Text style={styles.appleText}>Continue with Apple (iOS Ready)</Text>
-          </TouchableOpacity>
-        )}
 
         <View style={styles.securityNote}>
           <ShieldCheck size={15} color={colors.primary} />
@@ -96,6 +199,10 @@ export function AuthScreen() {
         >
           <Text style={styles.guestBtnText}>Browse as Guest</Text>
         </TouchableOpacity>
+
+        <Text style={styles.versionTag}>
+          {APP_INFO.name} {APP_VERSION_LABEL}
+        </Text>
       </View>
     </View>
   );
@@ -170,16 +277,55 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: spacing.xs,
   },
+  warningBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    backgroundColor: colors.warningSoft,
+    borderColor: '#FDE68A',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  warningText: {
+    flex: 1,
+    fontSize: 12,
+    color: colors.heading,
+    lineHeight: 17,
+  },
+  mono: {
+    fontWeight: '800',
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    backgroundColor: colors.dangerSoft,
+    borderColor: '#FECACA',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.danger,
+    lineHeight: 17,
+  },
   googleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.md,
-    height: 50,
+    height: 52,
     borderRadius: radius.md,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,
+  },
+  googleBtnDisabled: {
+    opacity: 0.7,
   },
   googleMark: {
     fontSize: 18,
@@ -190,18 +336,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: colors.heading,
-  },
-  appleBtn: {
-    height: 50,
-    borderRadius: radius.md,
-    backgroundColor: colors.secondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  appleText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.white,
   },
   securityNote: {
     flexDirection: 'row',
@@ -222,5 +356,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: colors.primary,
+  },
+  versionTag: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.muted,
+    textAlign: 'center',
   },
 });

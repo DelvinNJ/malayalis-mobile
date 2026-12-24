@@ -11,6 +11,14 @@ interface StoreCardProps {
 }
 
 export function StoreCard({ store, onPress, compact = true }: StoreCardProps) {
+  const locationLabel = store.city || store.address || 'Malta';
+  const radiusLabel =
+    store.delivery_radius > 0
+      ? `${store.delivery_radius} km radius`
+      : 'Local delivery';
+  const ratingLabel = store.rating > 0 ? store.rating.toFixed(1) : 'New';
+  const etaLabel = store.eta_minutes || '25–35 min';
+
   return (
     <TouchableOpacity
       activeOpacity={0.9}
@@ -21,7 +29,7 @@ export function StoreCard({ store, onPress, compact = true }: StoreCardProps) {
         <Image source={{ uri: store.image_url }} style={styles.image} />
         <View style={styles.ratingBadge}>
           <Star size={11} color={colors.star} fill={colors.star} />
-          <Text style={styles.ratingText}>{store.rating.toFixed(1)}</Text>
+          <Text style={styles.ratingText}>{ratingLabel}</Text>
         </View>
         <View
           style={[
@@ -43,20 +51,22 @@ export function StoreCard({ store, onPress, compact = true }: StoreCardProps) {
         <View style={styles.metaRow}>
           <MapPin size={12} color={colors.muted} />
           <Text style={styles.metaText} numberOfLines={1}>
-            {store.city} • {store.delivery_radius} km radius
+            {locationLabel} • {radiusLabel}
           </Text>
         </View>
 
         <View style={styles.footerRow}>
           <View style={styles.tag}>
             <Clock size={11} color={colors.primary} />
-            <Text style={styles.tagText}>{store.eta_minutes}</Text>
+            <Text style={styles.tagText}>{etaLabel}</Text>
           </View>
           <View style={styles.tag}>
             <Truck size={11} color={colors.body} />
-            <Text style={styles.tagTextMuted}>
-              {formatEuro(store.shipping_charge)} • Free &gt;
-              {formatEuro(store.min_order_value)}
+            <Text style={styles.tagTextMuted} numberOfLines={1}>
+              {formatEuro(store.shipping_charge)}
+              {store.min_order_value > 0
+                ? ` • Free >${formatEuro(store.min_order_value)}`
+                : ''}
             </Text>
           </View>
         </View>
@@ -146,6 +156,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.surfaceAlt,
+    gap: spacing.xs,
   },
   tag: {
     flexDirection: 'row',

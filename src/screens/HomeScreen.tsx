@@ -1,5 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  RefreshControl,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -17,8 +19,10 @@ import {
   ChevronRight,
   MapPin,
   Search,
+  Store as StoreIcon,
+  WifiOff,
 } from 'lucide-react-native';
-import { AD_BANNERS, PRODUCTS, STORE_TYPES, STORES } from '../data/mockData';
+import { fetchHome } from '../api/catalogApi';
 import { useAppStore } from '../stores/useAppStore';
 import { colors, radius, shadow, spacing } from '../theme/theme';
 import { StoreTypeBar } from '../components/StoreTypeBar';
@@ -26,7 +30,9 @@ import { AdBannerCarousel } from '../components/AdBannerCarousel';
 import { StoreCard } from '../components/StoreCard';
 import { ProductCard } from '../components/ProductCard';
 import { SectionHeader } from '../components/SectionHeader';
+import { EmptyState } from '../components/EmptyState';
 import { RootStackParamList } from '../navigation/types';
+import { AdBanner, Product, Store } from '../types/models';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -34,11 +40,58 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
 
+  const storeTypes = useAppStore((s) => s.storeTypes);
+  const apiStatus = useAppStore((s) => s.apiStatus);
+  const apiError = useAppStore((s) => s.apiError);
+  const loadBootstrap = useAppStore((s) => s.loadBootstrap);
   const activeStoreTypeId = useAppStore((s) => s.activeStoreTypeId);
   const setActiveStoreTypeId = useAppStore((s) => s.setActiveStoreTypeId);
   const addresses = useAppStore((s) => s.addresses);
   const orders = useAppStore((s) => s.orders);
   const addToCart = useAppStore((s) => s.addToCart);
+
+  const [stores, setStores] = useState<Store[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [ads, setAds] = useState<AdBanner[]>([]);
+  const [homeLoading, setHomeLoading] = useState(true);
+  const [homeError, setHomeError] = useState<string | null>(null);
+  const requestSeq = useRef(0);
+
+  const loadHome = useCallback(async (storeTypeId: number | null) => {
+    const seq = ++requestSeq.current;
+    setHomeLoading(true);
+    setHomeError(null);
+    try {
+      const data = await fetchHome(storeTypeId ?? undefined);
+      if (seq !== requestSeq.current) return;
+      setStores(data.top_stores);
+      setProducts(data.top_products);
+      setAds(data.ads);
+    } catch (err: any) {
+      if (seq !== requestSeq.current) return;
+      setHomeError(
+        err?.response?.data?.message ||
+          'Unable to load storefront from server. Check your connection and try again.'
+      );
+    } finally {
+      if (seq === requestSeq.current) {
+        setHomeLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (apiStatus === 'connected' || activeStoreTypeId !== null) {
+      loadHome(activeStoreTypeId);
+    } else if (apiStatus === 'offline') {
+      setHomeLoading(false);
+    }
+  }, [apiStatus, activeStoreTypeId, loadHome]);
+
+  const handleRefresh = useCallback(async () => {
+    await loadBootstrap();
+    await loadHome(useAppStore.getState().activeStoreTypeId);
+  }, [loadBootstrap, loadHome]);
 
   const primaryAddress =
     addresses.find((a) => a.is_primary) ?? addresses[0] ?? null;
@@ -47,24 +100,15 @@ export function HomeScreen() {
     ['pending', 'processing', 'ready_for_pickup', 'picked_up'].includes(o.status)
   );
 
-  const filteredStores = useMemo(() => {
-    const exact = STORES.filter((s) => s.type_id === activeStoreTypeId);
-    return exact.length > 0 ? exact : STORES;
-  }, [activeStoreTypeId]);
-
-  const filteredProducts = useMemo(() => {
-    const storeIds = new Set(filteredStores.map((s) => s.id));
-    const list = PRODUCTS.filter((p) => storeIds.has(p.store_id));
-    return list.length > 0 ? list : PRODUCTS;
-  }, [filteredStores]);
-
   const productPairs = useMemo(() => {
-    const pairs: Array<[typeof filteredProducts[number], typeof filteredProducts[number] | null]> = [];
-    for (let i = 0; i < filteredProducts.length; i += 2) {
-      pairs.push([filteredProducts[i], filteredProducts[i + 1] ?? null]);
+    const pairs: Array<[Product, Product | null]> = [];
+    for (let i = 0; i < products.length; i += 2) {
+      pairs.push([products[i], products[i + 1] ?? null]);
     }
     return pairs;
-  }, [filteredProducts]);
+  }, [products]);
+
+  const isOffline = apiStatus === 'offline' || Boolean(homeError);
 
   return (
     <View style={styles.root}>
@@ -85,7 +129,9 @@ export function HomeScreen() {
           >
             <MapPin size={14} color={colors.accent} />
             <Text style={styles.locationText} numberOfLines={1}>
-              {primaryAddress ? `${primaryAddress.type} • ${primaryAddress.city}` : 'Set Malta Address'}
+              {primaryAddress
+                ? `${primaryAddress.type} • ${primaryAddress.city}`
+                : 'Set Malta Address'}
             </Text>
             <ChevronDown size={14} color={colors.white} />
           </TouchableOpacity>
@@ -106,14 +152,14 @@ export function HomeScreen() {
           onPress={() =>
             navigation.navigate('MainTabs', {
               screen: 'MenuTab',
-              params: { initialSearch: '' },
+              params: { initialSearch: '', initialMode: 'products' },
             })
           }
           style={styles.searchBar}
         >
           <Search size={17} color={colors.muted} />
           <Text style={styles.searchPlaceholder}>
-            Search biryani, dosa, matta rice, or stores...
+            Search dishes, groceries, or stores...
           </Text>
         </TouchableOpacity>
       </View>
@@ -121,6 +167,14 @@ export function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={apiStatus === 'loading' || homeLoading}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
       >
         {/* Live Active Order Banner */}
         {activeOrder && (
@@ -139,7 +193,8 @@ export function HomeScreen() {
                 Live Order #{activeOrder.order_number}
               </Text>
               <Text style={styles.liveOrderSub} numberOfLines={1}>
-                {activeOrder.store_name} • {activeOrder.status.replace(/_/g, ' ').toUpperCase()}
+                {activeOrder.store_name} •{' '}
+                {activeOrder.status.replace(/_/g, ' ').toUpperCase()}
                 {activeOrder.estimated_delivery_time
                   ? ` (~${activeOrder.estimated_delivery_time}m)`
                   : ''}
@@ -154,87 +209,140 @@ export function HomeScreen() {
 
         {/* Store Type Selector */}
         <StoreTypeBar
-          storeTypes={STORE_TYPES}
+          storeTypes={storeTypes}
           activeId={activeStoreTypeId}
           onSelect={setActiveStoreTypeId}
         />
 
-        {/* Promotional Ads */}
-        <View style={styles.section}>
-          <AdBannerCarousel
-            banners={AD_BANNERS}
-            onPressBanner={(banner) =>
-              navigation.navigate('ProductDetail', {
-                productId: banner.product_id,
-              })
+        {isOffline && stores.length === 0 && products.length === 0 ? (
+          <EmptyState
+            icon={<WifiOff size={28} color={colors.warning} />}
+            title="Cannot connect to iUMAMi server"
+            subtitle={
+              homeError ||
+              apiError ||
+              'Ensure the Laravel backend is running and try again.'
             }
+            actionLabel="Retry Connection"
+            onAction={handleRefresh}
           />
-        </View>
+        ) : homeLoading && stores.length === 0 && products.length === 0 ? (
+          <View style={styles.loadingState}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.loadingText}>Loading Malta storefront...</Text>
+          </View>
+        ) : (
+          <>
+            {/* Promotional Ads */}
+            {ads.length > 0 && (
+              <View style={styles.section}>
+                <AdBannerCarousel
+                  banners={ads}
+                  onPressBanner={(banner) =>
+                    navigation.navigate('ProductDetail', {
+                      slug: banner.product_slug || undefined,
+                      productId: banner.product_id,
+                    })
+                  }
+                />
+              </View>
+            )}
 
-        {/* Top Stores */}
-        <View style={styles.section}>
-          <SectionHeader
-            title="Popular Stores in Malta"
-            subtitle="Open kitchens & fresh grocery partners"
-            actionLabel="View All"
-            onPressAction={() =>
-              navigation.navigate('MainTabs', { screen: 'MenuTab' })
-            }
-          />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.storesScroll}
-          >
-            {filteredStores.map((store) => (
-              <StoreCard
-                key={store.id}
-                store={store}
-                onPress={() =>
-                  navigation.navigate('StoreDetail', { storeId: store.id })
+            {/* Top Stores */}
+            <View style={styles.section}>
+              <SectionHeader
+                title="Popular Stores in Malta"
+                subtitle="Open kitchens & fresh grocery partners"
+                actionLabel="View All"
+                onPressAction={() =>
+                  navigation.navigate('MainTabs', {
+                    screen: 'MenuTab',
+                    params: { initialMode: 'stores' },
+                  })
                 }
               />
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Weekly Bestsellers Grid */}
-        <View style={styles.section}>
-          <SectionHeader
-            title="Weekly Bestsellers"
-            subtitle="Most ordered dishes & essentials"
-            actionLabel="Browse Menu"
-            onPressAction={() =>
-              navigation.navigate('MainTabs', { screen: 'MenuTab' })
-            }
-          />
-          <View style={styles.gridWrap}>
-            {productPairs.map(([left, right], rowIndex) => (
-              <View key={rowIndex} style={styles.gridRow}>
-                <ProductCard
-                  product={left}
-                  onPress={() =>
-                    navigation.navigate('ProductDetail', { productId: left.id })
-                  }
-                  onQuickAdd={() => addToCart(left)}
+              {stores.length === 0 ? (
+                <EmptyState
+                  icon={<StoreIcon size={24} color={colors.primary} />}
+                  title="No open stores in this category"
+                  subtitle="Switch store type above or pull down to refresh."
                 />
-                {right ? (
-                  <ProductCard
-                    product={right}
-                    onPress={() =>
-                      navigation.navigate('ProductDetail', {
-                        productId: right.id,
-                      })
-                    }
-                    onQuickAdd={() => addToCart(right)}
-                  />
-                ) : (
-                  <View style={styles.gridSpacer} />
-                )}
-              </View>
-            ))}
-          </View>
-        </View>
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.storesScroll}
+                >
+                  {stores.map((store) => (
+                    <StoreCard
+                      key={store.id}
+                      store={store}
+                      onPress={() =>
+                        navigation.navigate('StoreDetail', {
+                          slug: store.slug,
+                          storeId: store.id,
+                        })
+                      }
+                    />
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+
+            {/* Weekly Bestsellers Grid */}
+            <View style={styles.section}>
+              <SectionHeader
+                title="Weekly Bestsellers"
+                subtitle="Most ordered dishes & essentials"
+                actionLabel="Browse Menu"
+                onPressAction={() =>
+                  navigation.navigate('MainTabs', {
+                    screen: 'MenuTab',
+                    params: { initialMode: 'products' },
+                  })
+                }
+              />
+              {productPairs.length === 0 ? (
+                <EmptyState
+                  icon={<Search size={24} color={colors.primary} />}
+                  title="No products available"
+                  subtitle="No active products were found in this category yet."
+                />
+              ) : (
+                <View style={styles.gridWrap}>
+                  {productPairs.map(([left, right], rowIndex) => (
+                    <View key={rowIndex} style={styles.gridRow}>
+                      <ProductCard
+                        product={left}
+                        onPress={() =>
+                          navigation.navigate('ProductDetail', {
+                            slug: left.slug,
+                            productId: left.id,
+                          })
+                        }
+                        onQuickAdd={() => addToCart(left)}
+                      />
+                      {right ? (
+                        <ProductCard
+                          product={right}
+                          onPress={() =>
+                            navigation.navigate('ProductDetail', {
+                              slug: right.slug,
+                              productId: right.id,
+                            })
+                          }
+                          onQuickAdd={() => addToCart(right)}
+                        />
+                      ) : (
+                        <View style={styles.gridSpacer} />
+                      )}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -325,6 +433,17 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: spacing.xxxl,
+  },
+  loadingState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.xxxl * 2,
+    gap: spacing.sm,
+  },
+  loadingText: {
+    fontSize: 13,
+    color: colors.muted,
+    fontWeight: '600',
   },
   liveOrderCard: {
     marginHorizontal: spacing.lg,

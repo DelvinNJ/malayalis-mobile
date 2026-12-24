@@ -18,6 +18,13 @@ export function ProductCard({
   const displayPrice = product.sale_price ?? product.price;
   const hasDiscount =
     product.sale_price !== null && product.sale_price < product.price;
+  const unitParts: string[] = [];
+  if (product.unit) {
+    unitParts.push(product.unit);
+  }
+  if (product.variants.length > 0) {
+    unitParts.push(`${product.variants.length} options`);
+  }
 
   return (
     <TouchableOpacity
@@ -32,25 +39,26 @@ export function ProductCard({
             <Text style={styles.saleText}>SALE</Text>
           </View>
         )}
-        <View style={styles.ratingPill}>
-          <Star size={10} color={colors.star} fill={colors.star} />
-          <Text style={styles.ratingText}>{product.rating.toFixed(1)}</Text>
-        </View>
+        {product.rating > 0 && (
+          <View style={styles.ratingPill}>
+            <Star size={10} color={colors.star} fill={colors.star} />
+            <Text style={styles.ratingText}>{product.rating.toFixed(1)}</Text>
+          </View>
+        )}
       </View>
 
       <View style={styles.body}>
         <Text style={styles.storeName} numberOfLines={1}>
-          {product.store_name}
+          {product.store_name || 'iUMAMi Partner'}
         </Text>
         <Text style={styles.name} numberOfLines={2}>
           {product.name}
         </Text>
-        <Text style={styles.unit} numberOfLines={1}>
-          {product.unit}
-          {product.variants.length > 0
-            ? ` • ${product.variants.length} options`
-            : ''}
-        </Text>
+        {unitParts.length > 0 && (
+          <Text style={styles.unit} numberOfLines={1}>
+            {unitParts.join(' • ')}
+          </Text>
+        )}
 
         <View style={styles.footer}>
           <View>

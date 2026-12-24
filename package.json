@@ -1,6 +1,6 @@
 {
   "name": "IumamiApp",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
@@ -11,6 +11,10 @@
     "test": "jest"
   },
   "dependencies": {
+    "@notifee/react-native": "^9.1.8",
+    "@react-native-firebase/app": "^27.2.0",
+    "@react-native-firebase/messaging": "^27.2.0",
+    "@react-native-google-signin/google-signin": "^17.0.0",
     "@react-native/new-app-screen": "0.89.1",
     "@react-navigation/bottom-tabs": "^7.24.0",
     "@react-navigation/native": "^7.5.5",
@@ -19,6 +23,7 @@
     "lucide-react-native": "^1.96.0",
     "react": "19.3.0",
     "react-native": "0.89.1",
+    "react-native-keychain": "^11.0.0",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.31.0",
     "react-native-svg": "^15.16.2",

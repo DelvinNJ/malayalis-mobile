@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -7,20 +8,52 @@ import {
   View,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { Check, Copy, Ticket } from 'lucide-react-native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Check, Copy, LogIn, Ticket } from 'lucide-react-native';
 import { useAppStore } from '../stores/useAppStore';
 import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
+import { EmptyState } from '../components/EmptyState';
+import { RootStackParamList } from '../navigation/types';
+
+type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function CouponsScreen() {
-  const navigation = useNavigation();
+  const navigation = useNavigation<Nav>();
+  const authToken = useAppStore((s) => s.authToken);
   const coupons = useAppStore((s) => s.coupons);
+  const couponsLoading = useAppStore((s) => s.couponsLoading);
+  const syncCoupons = useAppStore((s) => s.syncCoupons);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (authToken) {
+      syncCoupons();
+    }
+  }, [authToken, syncCoupons]);
 
   const handleCopy = (id: number) => {
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1800);
   };
+
+  if (!authToken) {
+    return (
+      <ScreenLayout
+        title="Offers & Coupons"
+        subtitle="Apply these codes at checkout"
+        onBack={() => navigation.goBack()}
+      >
+        <EmptyState
+          icon={<LogIn size={30} color={colors.primary} />}
+          title="Sign in to view coupons"
+          subtitle="Sign in with your Google account to unlock personalized and store-wide Malta offers."
+          actionLabel="Continue with Google"
+          onAction={() => navigation.navigate('Auth')}
+        />
+      </ScreenLayout>
+    );
+  }
 
   return (
     <ScreenLayout
@@ -28,47 +61,69 @@ export function CouponsScreen() {
       subtitle="Apply these codes at checkout"
       onBack={() => navigation.goBack()}
     >
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {coupons.map((coupon) => {
-          const copied = copiedId === coupon.id;
-          return (
-            <View key={coupon.id} style={styles.card}>
-              <View style={styles.leftStrip}>
-                <Ticket size={22} color={colors.accent} />
-                <Text style={styles.valueText}>
-                  {coupon.discount_type === 'percentage'
-                    ? `${coupon.discount_value}%`
-                    : formatEuro(coupon.discount_value)}
-                </Text>
-                <Text style={styles.offLabel}>OFF</Text>
-              </View>
-
-              <View style={styles.body}>
-                <Text style={styles.code}>{coupon.code}</Text>
-                <Text style={styles.desc}>{coupon.description}</Text>
-                <Text style={styles.meta}>
-                  Min order {formatEuro(coupon.min_order_amount)} • Valid until{' '}
-                  {coupon.valid_until}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => handleCopy(coupon.id)}
-                  style={[styles.copyBtn, copied && styles.copyBtnDone]}
-                >
-                  {copied ? (
-                    <Check size={13} color={colors.white} />
-                  ) : (
-                    <Copy size={13} color={colors.primary} />
-                  )}
-                  <Text
-                    style={[styles.copyText, copied && styles.copyTextDone]}
-                  >
-                    {copied ? 'Code Copied' : 'Copy Code'}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={couponsLoading}
+            onRefresh={syncCoupons}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {coupons.length === 0 ? (
+          <EmptyState
+            icon={<Ticket size={30} color={colors.primary} />}
+            title="No active coupons right now"
+            subtitle="Check back soon for new iUMAMi Malta discounts and seasonal offers."
+          />
+        ) : (
+          coupons.map((coupon) => {
+            const copied = copiedId === coupon.id;
+            return (
+              <View key={coupon.id} style={styles.card}>
+                <View style={styles.leftStrip}>
+                  <Ticket size={22} color={colors.accent} />
+                  <Text style={styles.valueText}>
+                    {coupon.discount_type === 'percentage'
+                      ? `${coupon.discount_value}%`
+                      : formatEuro(coupon.discount_value)}
                   </Text>
-                </TouchableOpacity>
+                  <Text style={styles.offLabel}>OFF</Text>
+                </View>
+
+                <View style={styles.body}>
+                  <Text style={styles.code}>{coupon.code}</Text>
+                  {Boolean(coupon.description) && (
+                    <Text style={styles.desc}>{coupon.description}</Text>
+                  )}
+                  <Text style={styles.meta}>
+                    Min order {formatEuro(coupon.min_order_amount)}
+                    {coupon.valid_until
+                      ? ` • Valid until ${coupon.valid_until}`
+                      : ''}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => handleCopy(coupon.id)}
+                    style={[styles.copyBtn, copied && styles.copyBtnDone]}
+                  >
+                    {copied ? (
+                      <Check size={13} color={colors.white} />
+                    ) : (
+                      <Copy size={13} color={colors.primary} />
+                    )}
+                    <Text
+                      style={[styles.copyText, copied && styles.copyTextDone]}
+                    >
+                      {copied ? 'Code Ready' : 'Use Code'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
-          );
-        })}
+            );
+          })
+        )}
       </ScrollView>
     </ScreenLayout>
   );

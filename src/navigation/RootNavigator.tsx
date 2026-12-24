@@ -11,13 +11,14 @@ import { AddressesScreen } from '../screens/AddressesScreen';
 import { CouponsScreen } from '../screens/CouponsScreen';
 import { CmsScreen } from '../screens/CmsScreen';
 import { AuthScreen } from '../screens/AuthScreen';
+import { flushPendingNavigation, navigationRef } from './navigationRef';
 import { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator() {
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} onReady={flushPendingNavigation}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="MainTabs" component={MainTabNavigator} />
         <Stack.Screen name="StoreDetail" component={StoreDetailScreen} />

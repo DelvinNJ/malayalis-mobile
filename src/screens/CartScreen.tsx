@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   Image,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,7 +19,6 @@ import {
   Trash2,
   Truck,
 } from 'lucide-react-native';
-import { STORES } from '../data/mockData';
 import { getItemUnitPrice, useAppStore } from '../stores/useAppStore';
 import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
@@ -30,17 +30,28 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export function CartScreen() {
   const navigation = useNavigation<Nav>();
   const cartItems = useAppStore((s) => s.cartItems);
+  const cartStore = useAppStore((s) => s.cartStore);
+  const cartSummary = useAppStore((s) => s.cartSummary);
+  const cartLoading = useAppStore((s) => s.cartLoading);
+  const syncCart = useAppStore((s) => s.syncCart);
   const updateCartQuantity = useAppStore((s) => s.updateCartQuantity);
   const removeCartItem = useAppStore((s) => s.removeCartItem);
   const clearCart = useAppStore((s) => s.clearCart);
   const user = useAppStore((s) => s.user);
+  const authToken = useAppStore((s) => s.authToken);
+
+  useEffect(() => {
+    if (authToken) {
+      syncCart();
+    }
+  }, [authToken, syncCart]);
 
   const store = useMemo(() => {
     if (cartItems.length === 0) return null;
-    return STORES.find((s) => s.id === cartItems[0].product.store_id) ?? null;
-  }, [cartItems]);
+    return cartStore ?? cartItems[0].product.store ?? null;
+  }, [cartItems, cartStore]);
 
-  const subtotal = useMemo(
+  const localSubtotal = useMemo(
     () =>
       cartItems.reduce(
         (sum, item) => sum + getItemUnitPrice(item) * item.quantity,
@@ -49,24 +60,43 @@ export function CartScreen() {
     [cartItems]
   );
 
-  const freeThreshold = store?.min_order_value ?? 20;
-  const remainingForFree = Math.max(0, freeThreshold - subtotal);
-  const progressPct = Math.min(100, (subtotal / Math.max(1, freeThreshold)) * 100);
+  const subtotal =
+    authToken && cartSummary ? cartSummary.subtotal : localSubtotal;
+  const freeThreshold =
+    authToken && cartSummary
+      ? cartSummary.free_delivery_threshold
+      : (store?.min_order_value ?? 0);
+  const remainingForFree =
+    authToken && cartSummary
+      ? cartSummary.remaining_for_free_delivery
+      : freeThreshold > 0
+        ? Math.max(0, freeThreshold - subtotal)
+        : 0;
+  const progressPct =
+    freeThreshold > 0
+      ? Math.min(100, (subtotal / Math.max(1, freeThreshold)) * 100)
+      : 100;
   const shipping =
-    cartItems.length === 0
-      ? 0
-      : remainingForFree === 0
+    authToken && cartSummary
+      ? cartSummary.estimated_shipping
+      : cartItems.length === 0
         ? 0
-        : (store?.shipping_charge ?? 3.0);
-  const total = subtotal + shipping;
+        : freeThreshold > 0 && remainingForFree === 0
+          ? 0
+          : (store?.shipping_charge ?? 0);
+  const total =
+    authToken && cartSummary ? cartSummary.estimated_total : subtotal + shipping;
+
+  const storeName = store?.name || cartItems[0]?.product.store_name || '';
+  const storeAddress = [store?.address, store?.city].filter(Boolean).join(', ');
 
   return (
     <ScreenLayout
       title="Your Basket"
-      subtitle={store ? `Ordering from ${store.name}` : 'Single-store basket'}
+      subtitle={storeName ? `Ordering from ${storeName}` : 'Single-store basket'}
       rightSlot={
         cartItems.length > 0 ? (
-          <TouchableOpacity onPress={clearCart} style={styles.clearBtn}>
+          <TouchableOpacity onPress={() => clearCart()} style={styles.clearBtn}>
             <Text style={styles.clearText}>Clear</Text>
           </TouchableOpacity>
         ) : null
@@ -87,38 +117,48 @@ export function CartScreen() {
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={cartLoading}
+                onRefresh={syncCart}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
           >
             {/* Store Header Banner */}
-            {store && (
+            {Boolean(storeName) && (
               <View style={styles.storeBanner}>
                 <View style={styles.storeIconWrap}>
                   <StoreIcon size={18} color={colors.primary} />
                 </View>
                 <View style={styles.flex}>
-                  <Text style={styles.storeName}>{store.name}</Text>
-                  <Text style={styles.storeAddr}>
-                    {store.address}, {store.city}
-                  </Text>
+                  <Text style={styles.storeName}>{storeName}</Text>
+                  {Boolean(storeAddress) && (
+                    <Text style={styles.storeAddr}>{storeAddress}</Text>
+                  )}
                 </View>
               </View>
             )}
 
             {/* Free Shipping Progress */}
-            <View style={styles.shippingCard}>
-              <View style={styles.shippingRow}>
-                <Truck size={15} color={colors.primary} />
-                <Text style={styles.shippingText}>
-                  {remainingForFree === 0
-                    ? 'You unlocked FREE delivery!'
-                    : `Add ${formatEuro(remainingForFree)} more for FREE delivery`}
-                </Text>
+            {freeThreshold > 0 && (
+              <View style={styles.shippingCard}>
+                <View style={styles.shippingRow}>
+                  <Truck size={15} color={colors.primary} />
+                  <Text style={styles.shippingText}>
+                    {remainingForFree === 0
+                      ? 'You unlocked FREE delivery!'
+                      : `Add ${formatEuro(remainingForFree)} more for FREE delivery`}
+                  </Text>
+                </View>
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[styles.progressFill, { width: `${progressPct}%` }]}
+                  />
+                </View>
               </View>
-              <View style={styles.progressTrack}>
-                <View
-                  style={[styles.progressFill, { width: `${progressPct}%` }]}
-                />
-              </View>
-            </View>
+            )}
 
             {/* Cart Items */}
             <View style={styles.itemsCard}>
@@ -221,7 +261,7 @@ export function CartScreen() {
               <Text style={styles.checkoutText}>
                 {user
                   ? `Proceed to Checkout • ${formatEuro(total)}`
-                  : 'Sign In to Checkout'}
+                  : 'Sign In with Google to Checkout'}
               </Text>
               <ArrowRight size={18} color={colors.white} />
             </TouchableOpacity>

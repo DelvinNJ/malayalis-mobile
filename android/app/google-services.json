@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "479512592570",
+    "project_id": "malayalis",
+    "storage_bucket": "malayalis.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:479512592570:android:c869ef6948599877414283",
+        "android_client_info": {
+          "package_name": "com.iumamiapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "479512592570-o8o5jqe03sqkunb0ftuddhblf70sov3t.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB5yMex3YnMS7bXcjZM9-DynwNJiV87DEE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "479512592570-o8o5jqe03sqkunb0ftuddhblf70sov3t.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

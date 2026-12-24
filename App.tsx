@@ -1,9 +1,45 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { SingleStoreConflictModal } from './src/components/SingleStoreConflictModal';
+import { configureGoogleSignIn } from './src/config/googleAuth';
+import { navigateToOrderTracking } from './src/navigation/navigationRef';
+import { setupPushNotificationListeners } from './src/notifications/pushNotifications';
+import { useAppStore } from './src/stores/useAppStore';
 
 export default function App() {
+  const loadBootstrap = useAppStore((s) => s.loadBootstrap);
+  const hydrateAuth = useAppStore((s) => s.hydrateAuth);
+
+  useEffect(() => {
+    configureGoogleSignIn();
+    loadBootstrap();
+    hydrateAuth();
+
+    const unsubscribePush = setupPushNotificationListeners({
+      onOpenOrder: (orderId) => {
+        navigateToOrderTracking(orderId);
+      },
+      onOrderStatusReceived: (orderId, status) => {
+        const state = useAppStore.getState();
+        if (status) {
+          state.applyRealtimeOrderStatus(orderId, status);
+        }
+        state.fetchSingleOrder(orderId);
+      },
+      onTokenRefreshed: () => {
+        const state = useAppStore.getState();
+        if (state.authToken && state.pushAlertsEnabled) {
+          state.syncPushRegistration();
+        }
+      },
+    });
+
+    return () => {
+      unsubscribePush();
+    };
+  }, [loadBootstrap, hydrateAuth]);
+
   return (
     <SafeAreaProvider>
       <RootNavigator />

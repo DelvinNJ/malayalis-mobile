@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,7 +13,14 @@ import {
 } from 'react-native';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Clock, MapPin, Star, Store as StoreIcon } from 'lucide-react-native';
+import {
+  Clock,
+  MapPin,
+  Radio,
+  Star,
+  Store as StoreIcon,
+} from 'lucide-react-native';
+import { subscribeToUserOrders } from '../realtime/reverbClient';
 import { useAppStore } from '../stores/useAppStore';
 import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
@@ -25,36 +34,127 @@ export function OrderTrackingScreen() {
   const route = useRoute<Route>();
   const navigation = useNavigation<Nav>();
 
+  const user = useAppStore((s) => s.user);
+  const authToken = useAppStore((s) => s.authToken);
+  const realtimeConfig = useAppStore((s) => s.realtimeConfig);
   const order = useAppStore((s) =>
     s.orders.find((o) => o.id === route.params.orderId)
   );
-  const advanceOrderStatusDemo = useAppStore((s) => s.advanceOrderStatusDemo);
-  const markOrderItemReviewed = useAppStore((s) => s.markOrderItemReviewed);
+  const fetchSingleOrder = useAppStore((s) => s.fetchSingleOrder);
+  const applyRealtimeOrderStatus = useAppStore(
+    (s) => s.applyRealtimeOrderStatus
+  );
+  const submitOrderReview = useAppStore((s) => s.submitOrderReview);
 
+  const [refreshing, setRefreshing] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
   const [reviewModalItem, setReviewModalItem] = useState<{
     productId: number;
     productName: string;
   } | null>(null);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const loadOrder = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchSingleOrder(route.params.orderId);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchSingleOrder, route.params.orderId]);
+
+  useEffect(() => {
+    loadOrder();
+  }, [loadOrder]);
+
+  const isActiveOrder =
+    order !== undefined &&
+    ['pending', 'processing', 'ready_for_pickup', 'picked_up'].includes(
+      order.status
+    );
+
+  // Live Reverb WebSocket subscription + 15s fallback poll while order is active
+  useEffect(() => {
+    if (!authToken || !user?.id || !isActiveOrder) {
+      setWsConnected(false);
+      return;
+    }
+
+    const unsubscribe = subscribeToUserOrders({
+      userId: user.id,
+      realtimeConfig,
+      onConnectionChange: setWsConnected,
+      onOrderStatusUpdated: (event) => {
+        applyRealtimeOrderStatus(
+          event.order.id,
+          event.order.status,
+          event.order.delivery_status
+        );
+        if (event.order.id === route.params.orderId) {
+          fetchSingleOrder(route.params.orderId);
+        }
+      },
+    });
+
+    const pollInterval = setInterval(() => {
+      fetchSingleOrder(route.params.orderId);
+    }, 15000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(pollInterval);
+    };
+  }, [
+    authToken,
+    user?.id,
+    isActiveOrder,
+    realtimeConfig,
+    route.params.orderId,
+    applyRealtimeOrderStatus,
+    fetchSingleOrder,
+  ]);
 
   if (!order) {
     return (
       <ScreenLayout title="Order" onBack={() => navigation.goBack()}>
         <View style={styles.missingWrap}>
-          <Text style={styles.missingText}>Order not found.</Text>
+          {refreshing ? (
+            <ActivityIndicator size="large" color={colors.primary} />
+          ) : (
+            <Text style={styles.missingText}>Order not found.</Text>
+          )}
         </View>
       </ScreenLayout>
     );
   }
 
-  const submitReview = () => {
+  const handleSubmitReview = async () => {
     if (!reviewModalItem) return;
-    markOrderItemReviewed(order.id, reviewModalItem.productId);
-    setReviewModalItem(null);
-    setComment('');
-    setRating(5);
-    Alert.alert('Thank you!', 'Your verified product review has been submitted.');
+    setSubmittingReview(true);
+    try {
+      await submitOrderReview({
+        orderId: order.id,
+        productId: reviewModalItem.productId,
+        rating,
+        comment,
+      });
+      setReviewModalItem(null);
+      setComment('');
+      setRating(5);
+      Alert.alert(
+        'Thank you!',
+        'Your verified product review has been submitted.'
+      );
+    } catch (err: any) {
+      Alert.alert(
+        'Review Failed',
+        err?.response?.data?.message || 'Could not submit your review.'
+      );
+    } finally {
+      setSubmittingReview(false);
+    }
   };
 
   return (
@@ -67,45 +167,48 @@ export function OrderTrackingScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={loadOrder}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
       >
         {/* Status & ETA Card */}
         <View style={styles.card}>
           <View style={styles.etaTop}>
-            <View>
+            <View style={styles.flex}>
               <Text style={styles.cardTitle}>Live Order Status</Text>
-              <Text style={styles.etaSub}>
-                Updates automatically via Reverb WebSockets
-              </Text>
+              <View style={styles.liveRow}>
+                <Radio
+                  size={12}
+                  color={wsConnected ? colors.success : colors.muted}
+                />
+                <Text style={styles.etaSub}>
+                  {!isActiveOrder
+                    ? 'Order completed'
+                    : wsConnected
+                      ? 'Live Reverb WebSocket connected'
+                      : 'Auto-updating every 15s (pull to refresh)'}
+                </Text>
+              </View>
             </View>
-            {order.estimated_delivery_time &&
-              order.status !== 'delivered' &&
-              order.status !== 'cancelled' && (
-                <View style={styles.etaBadge}>
-                  <Clock size={12} color={colors.secondary} />
-                  <Text style={styles.etaBadgeText}>
-                    ~{order.estimated_delivery_time} min
-                  </Text>
-                </View>
-              )}
+            {order.estimated_delivery_time && isActiveOrder && (
+              <View style={styles.etaBadge}>
+                <Clock size={12} color={colors.secondary} />
+                <Text style={styles.etaBadgeText}>
+                  ~{order.estimated_delivery_time} min
+                </Text>
+              </View>
+            )}
           </View>
 
           <OrderStepper
             status={order.status}
             deliveryType={order.delivery_type}
           />
-
-          {/* Interactive Preview Helper (removed once Reverb API is wired) */}
-          {order.status !== 'delivered' && order.status !== 'cancelled' && (
-            <TouchableOpacity
-              onPress={() => advanceOrderStatusDemo(order.id)}
-              style={styles.demoBtn}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.demoBtnText}>
-                Preview Next Status Step (UI Demo)
-              </Text>
-            </TouchableOpacity>
-          )}
         </View>
 
         {/* Store & Delivery Address */}
@@ -115,7 +218,9 @@ export function OrderTrackingScreen() {
             <StoreIcon size={16} color={colors.primary} />
             <View style={styles.flex}>
               <Text style={styles.infoBold}>{order.store_name}</Text>
-              <Text style={styles.infoSub}>{order.store_address}</Text>
+              {Boolean(order.store_address) && (
+                <Text style={styles.infoSub}>{order.store_address}</Text>
+              )}
             </View>
           </View>
           <View style={styles.infoRow}>
@@ -128,7 +233,7 @@ export function OrderTrackingScreen() {
               </Text>
               <Text style={styles.infoSub}>
                 {order.delivery_type === 'delivery'
-                  ? order.address_summary
+                  ? order.address_summary || 'Malta'
                   : order.pickup_time || 'Scheduled pickup'}
               </Text>
             </View>
@@ -143,7 +248,9 @@ export function OrderTrackingScreen() {
 
         {/* Receipt & Item Reviews */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Items & Receipt ({order.payment_method})</Text>
+          <Text style={styles.cardTitle}>
+            Items & Receipt ({order.payment_method})
+          </Text>
           {order.items.map((item) => (
             <View key={item.id} style={styles.itemRow}>
               <View style={styles.flex}>
@@ -208,7 +315,7 @@ export function OrderTrackingScreen() {
         </View>
       </ScrollView>
 
-      {/* Review Modal */}
+      {/* Verified Review Modal */}
       <Modal
         visible={reviewModalItem !== null}
         transparent
@@ -249,10 +356,15 @@ export function OrderTrackingScreen() {
                 <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={submitReview}
+                onPress={handleSubmitReview}
+                disabled={submittingReview}
                 style={styles.submitBtn}
               >
-                <Text style={styles.submitText}>Submit Review</Text>
+                {submittingReview ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <Text style={styles.submitText}>Submit Review</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -291,6 +403,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  liveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
   },
   cardTitle: {
     fontSize: 15,
@@ -300,7 +419,6 @@ const styles = StyleSheet.create({
   etaSub: {
     fontSize: 11,
     color: colors.muted,
-    marginTop: 2,
   },
   etaBadge: {
     flexDirection: 'row',
@@ -315,19 +433,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '900',
     color: colors.secondary,
-  },
-  demoBtn: {
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    borderRadius: radius.md,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  demoBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.primaryDark,
   },
   infoRow: {
     flexDirection: 'row',

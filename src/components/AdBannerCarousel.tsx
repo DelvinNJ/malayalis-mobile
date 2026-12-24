@@ -13,6 +13,7 @@ import { AdBanner } from '../types/models';
 import { colors, radius, shadow, spacing } from '../theme/theme';
 
 const CARD_WIDTH = Dimensions.get('window').width - spacing.lg * 2 - 20;
+const BANNER_PALETTE = ['#136E43', '#1A1A1A', '#0E5232'];
 
 interface AdBannerCarouselProps {
   banners: AdBanner[];
@@ -33,31 +34,40 @@ export function AdBannerCarousel({
       decelerationRate="fast"
       contentContainerStyle={styles.container}
     >
-      {banners.map((banner) => (
-        <TouchableOpacity
-          key={banner.id}
-          activeOpacity={0.92}
-          onPress={() => onPressBanner(banner)}
-          style={[styles.card, { backgroundColor: banner.bg_color }]}
-        >
-          <View style={styles.textCol}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{banner.offer_text}</Text>
+      {banners.map((banner, index) => {
+        const bgColor =
+          banner.bg_color || BANNER_PALETTE[index % BANNER_PALETTE.length];
+        const subtitle =
+          banner.subtitle || banner.description || banner.store_name || '';
+
+        return (
+          <TouchableOpacity
+            key={banner.id}
+            activeOpacity={0.92}
+            onPress={() => onPressBanner(banner)}
+            style={[styles.card, { backgroundColor: bgColor }]}
+          >
+            <View style={styles.textCol}>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{banner.offer_text}</Text>
+              </View>
+              <Text style={styles.title} numberOfLines={2}>
+                {banner.title}
+              </Text>
+              {subtitle.length > 0 && (
+                <Text style={styles.subtitle} numberOfLines={2}>
+                  {subtitle}
+                </Text>
+              )}
+              <View style={styles.ctaRow}>
+                <Text style={styles.ctaText}>Order Now</Text>
+                <ArrowRight size={14} color={colors.accent} />
+              </View>
             </View>
-            <Text style={styles.title} numberOfLines={2}>
-              {banner.title}
-            </Text>
-            <Text style={styles.subtitle} numberOfLines={2}>
-              {banner.subtitle}
-            </Text>
-            <View style={styles.ctaRow}>
-              <Text style={styles.ctaText}>Order Now</Text>
-              <ArrowRight size={14} color={colors.accent} />
-            </View>
-          </View>
-          <Image source={{ uri: banner.image_url }} style={styles.image} />
-        </TouchableOpacity>
-      ))}
+            <Image source={{ uri: banner.image_url }} style={styles.image} />
+          </TouchableOpacity>
+        );
+      })}
     </ScrollView>
   );
 }

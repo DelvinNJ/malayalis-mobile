@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   ScrollView,
   StyleSheet,
@@ -21,63 +22,123 @@ import {
   Store as StoreIcon,
   Tag,
 } from 'lucide-react-native';
-import { STORES } from '../data/mockData';
+import { previewCheckoutApi, validateCouponApi } from '../api/checkoutApi';
 import { getItemUnitPrice, useAppStore } from '../stores/useAppStore';
 import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { RootStackParamList } from '../navigation/types';
-import { Coupon } from '../types/models';
+import { CheckoutPreviewData } from '../types/models';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-const haversineKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-};
-
 const PICKUP_SLOTS = [
-  'In 1 hour',
-  'In 1 hr 30 min',
-  'In 2 hours',
-  'Today 18:30',
-  'Today 19:30',
+  { label: 'In 1 hr 15 min', minutesAhead: 75 },
+  { label: 'In 1 hr 30 min', minutesAhead: 90 },
+  { label: 'In 2 hours', minutesAhead: 120 },
+  { label: 'In 3 hours', minutesAhead: 180 },
 ];
 
 export function CheckoutScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
 
+  const authToken = useAppStore((s) => s.authToken);
   const cartItems = useAppStore((s) => s.cartItems);
+  const cartStore = useAppStore((s) => s.cartStore);
   const addresses = useAppStore((s) => s.addresses);
-  const coupons = useAppStore((s) => s.coupons);
-  const placeOrder = useAppStore((s) => s.placeOrder);
+  const syncAddresses = useAppStore((s) => s.syncAddresses);
+  const submitOrder = useAppStore((s) => s.submitOrder);
 
-  const [deliveryType, setDeliveryType] = useState<'delivery' | 'pickup'>('delivery');
+  const [deliveryType, setDeliveryType] = useState<'delivery' | 'pickup'>(
+    'delivery'
+  );
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(
     addresses.find((a) => a.is_primary)?.id ?? addresses[0]?.id ?? null
   );
-  const [pickupSlot, setPickupSlot] = useState<string>(PICKUP_SLOTS[0]);
+  const [pickupMinutes, setPickupMinutes] = useState<number>(
+    PICKUP_SLOTS[0].minutesAhead
+  );
   const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
-  const [couponMsg, setCouponMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(
+    null
+  );
+  const [appliedCouponId, setAppliedCouponId] = useState<number | null>(null);
+  const [couponMsg, setCouponMsg] = useState<{
+    text: string;
+    ok: boolean;
+  } | null>(null);
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [orderNotes, setOrderNotes] = useState('');
 
-  const store = useMemo(() => {
-    if (cartItems.length === 0) return null;
-    return STORES.find((s) => s.id === cartItems[0].product.store_id) ?? null;
-  }, [cartItems]);
+  const [preview, setPreview] = useState<CheckoutPreviewData | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [placingOrder, setPlacingOrder] = useState(false);
+
+  useEffect(() => {
+    if (authToken) {
+      syncAddresses();
+    }
+  }, [authToken, syncAddresses]);
+
+  useEffect(() => {
+    if (!selectedAddressId && addresses.length > 0) {
+      setSelectedAddressId(
+        addresses.find((a) => a.is_primary)?.id ?? addresses[0].id
+      );
+    }
+  }, [addresses, selectedAddressId]);
 
   const selectedAddress =
     addresses.find((a) => a.id === selectedAddressId) ?? addresses[0] ?? null;
 
-  const subtotal = useMemo(
+  const pickupTimeIso = useMemo(
+    () => new Date(Date.now() + pickupMinutes * 60_000).toISOString(),
+    [pickupMinutes]
+  );
+
+  const loadPreview = useCallback(async () => {
+    if (!authToken || cartItems.length === 0) {
+      setPreview(null);
+      return;
+    }
+
+    setPreviewLoading(true);
+    try {
+      const data = await previewCheckoutApi({
+        delivery_type: deliveryType,
+        address_id: deliveryType === 'delivery' ? selectedAddress?.id ?? null : null,
+        pickup_time: deliveryType === 'pickup' ? pickupTimeIso : null,
+        coupon_code: appliedCouponCode,
+        coupon_id: appliedCouponId,
+      });
+      setPreview(data);
+    } catch {
+      setPreview(null);
+    } finally {
+      setPreviewLoading(false);
+    }
+  }, [
+    authToken,
+    cartItems.length,
+    deliveryType,
+    selectedAddress?.id,
+    pickupTimeIso,
+    appliedCouponCode,
+    appliedCouponId,
+  ]);
+
+  useEffect(() => {
+    loadPreview();
+  }, [loadPreview]);
+
+  const store = useMemo(() => {
+    if (preview?.store) return preview.store;
+    if (cartStore) return cartStore;
+    if (cartItems.length === 0) return null;
+    return cartItems[0].product.store ?? null;
+  }, [preview?.store, cartStore, cartItems]);
+
+  const localSubtotal = useMemo(
     () =>
       cartItems.reduce(
         (sum, item) => sum + getItemUnitPrice(item) * item.quantity,
@@ -86,71 +147,66 @@ export function CheckoutScreen() {
     [cartItems]
   );
 
-  const distanceKm = useMemo(() => {
-    if (!store || !selectedAddress) return null;
-    return haversineKm(
-      store.latitude,
-      store.longitude,
-      selectedAddress.latitude,
-      selectedAddress.longitude
-    );
-  }, [store, selectedAddress]);
-
-  const outOfRange =
-    deliveryType === 'delivery' &&
-    store !== null &&
-    distanceKm !== null &&
-    distanceKm > store.delivery_radius;
-
-  const shipping =
-    deliveryType === 'pickup'
+  const subtotal = preview ? preview.subtotal : localSubtotal;
+  const shipping = preview
+    ? preview.shipping
+    : deliveryType === 'pickup'
       ? 0
-      : store && subtotal >= store.min_order_value
+      : store && store.min_order_value > 0 && subtotal >= store.min_order_value
         ? 0
-        : (store?.shipping_charge ?? 3.0);
+        : (store?.shipping_charge ?? 0);
+  const discount = preview ? preview.discount_amount : 0;
+  const total = preview ? preview.total : Math.max(0, subtotal + shipping - discount);
+  const outOfRange = preview ? !preview.within_delivery_radius : false;
+  const distanceKm = preview?.distance_km ?? null;
 
-  const discount = useMemo(() => {
-    if (!appliedCoupon || subtotal < appliedCoupon.min_order_amount) return 0;
-    let d =
-      appliedCoupon.discount_type === 'fixed'
-        ? appliedCoupon.discount_value
-        : subtotal * (appliedCoupon.discount_value / 100);
-    if (appliedCoupon.max_discount_amount) {
-      d = Math.min(d, appliedCoupon.max_discount_amount);
-    }
-    return Math.min(d, subtotal);
-  }, [appliedCoupon, subtotal]);
-
-  const total = Math.max(0, subtotal + shipping - discount);
-
-  const handleApplyCoupon = () => {
+  const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
     if (!code) return;
-    const found = coupons.find((c) => c.code.toUpperCase() === code);
-    if (!found) {
-      setAppliedCoupon(null);
-      setCouponMsg({ text: 'Invalid coupon code. Try WELCOME10 or MALTA3.', ok: false });
+
+    if (!authToken) {
+      navigation.navigate('Auth');
       return;
     }
-    if (subtotal < found.min_order_amount) {
-      setAppliedCoupon(null);
+
+    setValidatingCoupon(true);
+    try {
+      const res = await validateCouponApi(code);
+      if (res.valid && res.coupon) {
+        setAppliedCouponCode(res.coupon.code);
+        setAppliedCouponId(res.coupon.id);
+        setCouponMsg({ text: res.message, ok: true });
+      } else {
+        setAppliedCouponCode(null);
+        setAppliedCouponId(null);
+        setCouponMsg({ text: res.message || 'Invalid coupon.', ok: false });
+      }
+    } catch (err: any) {
+      setAppliedCouponCode(null);
+      setAppliedCouponId(null);
       setCouponMsg({
-        text: `Minimum order for ${found.code} is ${formatEuro(found.min_order_amount)}.`,
+        text: err?.response?.data?.message || 'Could not validate coupon.',
         ok: false,
       });
-      return;
+    } finally {
+      setValidatingCoupon(false);
     }
-    setAppliedCoupon(found);
-    setCouponMsg({ text: `Coupon ${found.code} applied!`, ok: true });
   };
 
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
+    if (!authToken) {
+      navigation.navigate('Auth');
+      return;
+    }
     if (cartItems.length === 0) {
-      Alert.alert('Cart Empty', 'Add items before placing an order.');
+      Alert.alert('Basket Empty', 'Add items before placing an order.');
       return;
     }
     if (deliveryType === 'delivery' && !selectedAddress) {
-      Alert.alert('Address Required', 'Please select or add a delivery address.');
+      Alert.alert(
+        'Address Required',
+        'Please select or add a Malta delivery address.'
+      );
       return;
     }
     if (outOfRange && store) {
@@ -168,16 +224,32 @@ export function CheckoutScreen() {
       return;
     }
 
-    const order = placeOrder({
-      deliveryType,
-      address: deliveryType === 'delivery' ? selectedAddress : null,
-      pickupTime: deliveryType === 'pickup' ? pickupSlot : null,
-      orderNotes,
-      coupon: appliedCoupon,
-    });
+    setPlacingOrder(true);
+    try {
+      const order = await submitOrder({
+        deliveryType,
+        address: deliveryType === 'delivery' ? selectedAddress : null,
+        pickupTimeIso:
+          deliveryType === 'pickup'
+            ? new Date(Date.now() + pickupMinutes * 60_000).toISOString()
+            : null,
+        orderNotes,
+        couponId: appliedCouponId,
+        couponCode: appliedCouponCode,
+      });
 
-    if (order) {
       navigation.replace('OrderTracking', { orderId: order.id });
+    } catch (err: any) {
+      const firstErr =
+        err?.response?.data?.errors &&
+        Object.values(err.response.data.errors).flat()[0];
+      const msg =
+        (typeof firstErr === 'string' ? firstErr : null) ||
+        err?.response?.data?.message ||
+        'Unable to place your order right now. Please try again.';
+      Alert.alert('Order Failed', msg);
+    } finally {
+      setPlacingOrder(false);
     }
   };
 
@@ -235,6 +307,17 @@ export function CheckoutScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* Server preview warnings */}
+        {preview && preview.errors.length > 0 && (
+          <View style={styles.errorBanner}>
+            {preview.errors.map((errText, idx) => (
+              <Text key={idx} style={styles.errorBannerText}>
+                • {errText}
+              </Text>
+            ))}
+          </View>
+        )}
+
         {/* Delivery Address Section */}
         {deliveryType === 'delivery' ? (
           <View style={styles.card}>
@@ -266,10 +349,7 @@ export function CheckoutScreen() {
                   <TouchableOpacity
                     key={addr.id}
                     onPress={() => setSelectedAddressId(addr.id)}
-                    style={[
-                      styles.addrItem,
-                      active && styles.addrItemActive,
-                    ]}
+                    style={[styles.addrItem, active && styles.addrItemActive]}
                   >
                     <MapPin
                       size={16}
@@ -284,7 +364,9 @@ export function CheckoutScreen() {
                       </Text>
                       <Text style={styles.addrPhone}>{addr.phone}</Text>
                     </View>
-                    {active && <CheckCircle2 size={18} color={colors.primary} />}
+                    {active && (
+                      <CheckCircle2 size={18} color={colors.primary} />
+                    )}
                   </TouchableOpacity>
                 );
               })
@@ -319,21 +401,22 @@ export function CheckoutScreen() {
                 <View style={styles.addrBody}>
                   <Text style={styles.addrType}>{store.name}</Text>
                   <Text style={styles.addrLine}>
-                    {store.address}, {store.city}
+                    {[store.address, store.city].filter(Boolean).join(', ')}
                   </Text>
                 </View>
               </View>
             )}
             <Text style={styles.helperText}>
-              Pickup time must be at least 1 hour ahead during store hours (Europe/Malta).
+              Pickup time must be at least 1 hour ahead during store hours
+              (Europe/Malta).
             </Text>
             <View style={styles.slotGrid}>
               {PICKUP_SLOTS.map((slot) => {
-                const active = pickupSlot === slot;
+                const active = pickupMinutes === slot.minutesAhead;
                 return (
                   <TouchableOpacity
-                    key={slot}
-                    onPress={() => setPickupSlot(slot)}
+                    key={slot.label}
+                    onPress={() => setPickupMinutes(slot.minutesAhead)}
                     style={[styles.slotChip, active && styles.slotChipActive]}
                   >
                     <Clock
@@ -341,12 +424,9 @@ export function CheckoutScreen() {
                       color={active ? colors.white : colors.body}
                     />
                     <Text
-                      style={[
-                        styles.slotText,
-                        active && styles.slotTextActive,
-                      ]}
+                      style={[styles.slotText, active && styles.slotTextActive]}
                     >
-                      {slot}
+                      {slot.label}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -377,9 +457,14 @@ export function CheckoutScreen() {
             </View>
             <TouchableOpacity
               onPress={handleApplyCoupon}
+              disabled={validatingCoupon}
               style={styles.applyBtn}
             >
-              <Text style={styles.applyText}>Apply</Text>
+              {validatingCoupon ? (
+                <ActivityIndicator size="small" color={colors.accent} />
+              ) : (
+                <Text style={styles.applyText}>Apply</Text>
+              )}
             </TouchableOpacity>
           </View>
           {couponMsg && (
@@ -427,7 +512,12 @@ export function CheckoutScreen() {
 
         {/* Bill Summary */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Price Breakdown</Text>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardTitle}>Price Breakdown</Text>
+            {previewLoading && (
+              <ActivityIndicator size="small" color={colors.primary} />
+            )}
+          </View>
           <View style={styles.row}>
             <Text style={styles.label}>Subtotal</Text>
             <Text style={styles.val}>{formatEuro(subtotal)}</Text>
@@ -441,7 +531,7 @@ export function CheckoutScreen() {
           {discount > 0 && (
             <View style={styles.row}>
               <Text style={[styles.label, { color: colors.success }]}>
-                Coupon Discount ({appliedCoupon?.code})
+                Coupon Discount ({appliedCouponCode})
               </Text>
               <Text style={[styles.val, { color: colors.success }]}>
                 -{formatEuro(discount)}
@@ -465,12 +555,20 @@ export function CheckoutScreen() {
       >
         <TouchableOpacity
           activeOpacity={0.88}
+          disabled={placingOrder || outOfRange}
           onPress={handlePlaceOrder}
-          style={[styles.placeBtn, outOfRange && { opacity: 0.5 }]}
+          style={[
+            styles.placeBtn,
+            (outOfRange || placingOrder) && { opacity: 0.6 },
+          ]}
         >
-          <Text style={styles.placeText}>
-            Place Order • {formatEuro(total)}
-          </Text>
+          {placingOrder ? (
+            <ActivityIndicator size="small" color={colors.white} />
+          ) : (
+            <Text style={styles.placeText}>
+              Place Order • {formatEuro(total)}
+            </Text>
+          )}
         </TouchableOpacity>
       </View>
     </ScreenLayout>
@@ -510,6 +608,19 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     color: colors.white,
+  },
+  errorBanner: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: '#FECACA',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: 4,
+  },
+  errorBannerText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.danger,
   },
   card: {
     backgroundColor: colors.surface,

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   FlatList,
+  RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -8,7 +9,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ChevronRight, Package } from 'lucide-react-native';
+import { ChevronRight, LogIn, Package } from 'lucide-react-native';
 import { useAppStore } from '../stores/useAppStore';
 import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
@@ -29,7 +30,34 @@ const statusColors: Record<OrderStatus, { bg: string; fg: string }> = {
 
 export function OrdersScreen() {
   const navigation = useNavigation<Nav>();
+  const authToken = useAppStore((s) => s.authToken);
   const orders = useAppStore((s) => s.orders);
+  const ordersLoading = useAppStore((s) => s.ordersLoading);
+  const syncOrders = useAppStore((s) => s.syncOrders);
+
+  useEffect(() => {
+    if (authToken) {
+      syncOrders();
+    }
+  }, [authToken, syncOrders]);
+
+  if (!authToken) {
+    return (
+      <ScreenLayout
+        title="My Orders"
+        subtitle="Track live deliveries & past orders"
+        onBack={() => navigation.goBack()}
+      >
+        <EmptyState
+          icon={<LogIn size={30} color={colors.primary} />}
+          title="Sign in to view your orders"
+          subtitle="Sign in with your Google account to track active deliveries and review past meals."
+          actionLabel="Continue with Google"
+          onAction={() => navigation.navigate('Auth')}
+        />
+      </ScreenLayout>
+    );
+  }
 
   return (
     <ScreenLayout
@@ -41,8 +69,16 @@ export function OrdersScreen() {
         data={orders}
         keyExtractor={(o) => String(o.id)}
         contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl
+            refreshing={ordersLoading}
+            onRefresh={syncOrders}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
         renderItem={({ item }) => {
-          const badge = statusColors[item.status];
+          const badge = statusColors[item.status] ?? statusColors.pending;
           return (
             <TouchableOpacity
               activeOpacity={0.88}
@@ -74,7 +110,9 @@ export function OrdersScreen() {
                 <Text style={styles.total}>{formatEuro(item.total)}</Text>
                 <View style={styles.linkRow}>
                   <Text style={styles.linkText}>
-                    {item.status === 'delivered' ? 'View & Review' : 'Track Live'}
+                    {item.status === 'delivered'
+                      ? 'View & Review'
+                      : 'Track Live'}
                   </Text>
                   <ChevronRight size={15} color={colors.primary} />
                 </View>
