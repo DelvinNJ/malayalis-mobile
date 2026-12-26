@@ -86,7 +86,7 @@ export async function placeOrderApi(payload: {
   payment_method: 'COD';
   coupon_id?: number | null;
   coupon_code?: string | null;
-  order_notes: string;
+  order_notes?: string | null;
 }): Promise<Order> {
   const { data } = await apiClient.post<{ data: Order }>('/orders', payload);
   return data.data;

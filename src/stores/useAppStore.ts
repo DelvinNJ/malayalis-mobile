@@ -132,7 +132,7 @@ interface AppState {
     deliveryType: 'delivery' | 'pickup';
     address?: UserAddress | null;
     pickupTimeIso?: string | null;
-    orderNotes: string;
+    orderNotes?: string;
     couponId?: number | null;
     couponCode?: string | null;
   }) => Promise<Order>;
@@ -827,7 +827,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       payment_method: 'COD',
       coupon_id: couponId ?? null,
       coupon_code: couponCode ?? null,
-      order_notes: orderNotes.trim(),
+      order_notes: orderNotes?.trim() || null,
     });
 
     set((state) => ({

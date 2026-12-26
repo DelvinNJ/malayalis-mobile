@@ -216,13 +216,6 @@ export function CheckoutScreen() {
       );
       return;
     }
-    if (!orderNotes.trim()) {
-      Alert.alert(
-        'Order Notes Required',
-        'Please add a quick delivery or preparation note (e.g. doorbell number, spice level).'
-      );
-      return;
-    }
 
     setPlacingOrder(true);
     try {
@@ -479,13 +472,13 @@ export function CheckoutScreen() {
           )}
         </View>
 
-        {/* Order Notes (Required by backend) */}
+        {/* Order Notes (Optional) */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Order Notes *</Text>
+          <Text style={styles.cardTitle}>Order Notes (Optional)</Text>
           <TextInput
             value={orderNotes}
             onChangeText={setOrderNotes}
-            placeholder="Doorbell number, spice preference, allergies..."
+            placeholder="Optional: doorbell number, spice preference, allergies..."
             placeholderTextColor={colors.muted}
             multiline
             numberOfLines={3}

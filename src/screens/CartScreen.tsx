@@ -106,7 +106,7 @@ export function CartScreen() {
         <EmptyState
           icon={<ShoppingBasket size={32} color={colors.primary} />}
           title="Your basket is empty"
-          subtitle="Explore authentic Kerala meals and fresh Malta groceries to start an order."
+          subtitle="Explore authentic Asian meals and fresh Malta groceries to start an order."
           actionLabel="Explore Menu"
           onAction={() =>
             navigation.navigate('MainTabs', { screen: 'MenuTab' })

@@ -112,7 +112,7 @@ export function AuthScreen() {
       ) {
         setErrorMsg(
           error.message ||
-            'Firebase Authentication failed. Verify Google Sign-In is enabled in Firebase Console.'
+          'Firebase Authentication failed. Verify Google Sign-In is enabled in Firebase Console.'
         );
       } else if (isErrorWithCode(error)) {
         if (error.code === statusCodes.SIGN_IN_CANCELLED) {
@@ -138,7 +138,7 @@ export function AuthScreen() {
       } else {
         setErrorMsg(
           error?.message ||
-            'Sign-in failed unexpectedly. Please try again.'
+          'Sign-in failed unexpectedly. Please try again.'
         );
       }
     } finally {
@@ -162,7 +162,7 @@ export function AuthScreen() {
           <ShoppingBag size={36} color={colors.secondary} />
         </View>
         <Text style={styles.logoText}>iUMAMi</Text>
-        <Text style={styles.tagline}>AUTHENTIC KERALA FLAVORS • MALTA</Text>
+        <Text style={styles.tagline}>AUTHENTIC ASIAN FLAVORS • MALTA</Text>
         <Text style={styles.desc}>
           Order authentic food, fresh spices, and daily groceries from trusted
           stores across Malta with live order tracking.

@@ -81,16 +81,6 @@ export function ProfileScreen() {
   const [savingProfile, setSavingProfile] = useState(false);
 
   const totalOrdersCount = accountStats?.orders_count ?? orders.length;
-  const inProgressCount =
-    accountStats?.active_orders_count ??
-    orders.filter((o) =>
-      ['pending', 'processing', 'ready_for_pickup', 'picked_up'].includes(
-        o.status
-      )
-    ).length;
-  const deliveredCount =
-    accountStats?.delivered_orders_count ??
-    orders.filter((o) => o.status === 'delivered').length;
   const addressesCount = accountStats?.addresses_count ?? addresses.length;
 
   const handleRefresh = async () => {
@@ -315,28 +305,6 @@ export function ProfileScreen() {
               <LogIn size={16} color={colors.white} />
               <Text style={styles.signInBtnText}>Continue with Google</Text>
             </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Stats */}
-        {user && (
-          <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statNum}>{totalOrdersCount}</Text>
-              <Text style={styles.statLabel}>Orders</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: colors.warning }]}>
-                {inProgressCount}
-              </Text>
-              <Text style={styles.statLabel}>Active</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: colors.success }]}>
-                {deliveredCount}
-              </Text>
-              <Text style={styles.statLabel}>Delivered</Text>
-            </View>
           </View>
         )}
 
@@ -687,31 +655,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: colors.white,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  statBox: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  statNum: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: colors.primary,
-  },
-  statLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.muted,
-    marginTop: 2,
-    textTransform: 'uppercase',
   },
   pushCard: {
     flexDirection: 'row',
