@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +11,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import {
+  getAuth,
+  getIdToken,
+  GoogleAuthProvider,
+  signInWithCredential,
+} from '@react-native-firebase/auth';
 import {
   GoogleSignin,
   isCancelledResponse,
@@ -72,19 +79,42 @@ export function AuthScreen() {
         return;
       }
 
-      const idToken = response.data.idToken;
-      if (!idToken) {
+      const googleIdToken = response.data.idToken;
+      if (!googleIdToken) {
         setErrorMsg(
-          'Google did not return an ID token. Verify that GOOGLE_WEB_CLIENT_ID is a "Web application" OAuth Client ID.'
+          'Google did not return an ID token. Verify that GOOGLE_WEB_CLIENT_ID is a "Web application" OAuth Client ID from your Firebase project.'
         );
         setSigningIn(false);
         return;
       }
 
-      await completeGoogleSignIn(idToken);
+      const googleCredential = GoogleAuthProvider.credential(googleIdToken);
+      const userCredential = await signInWithCredential(
+        getAuth(),
+        googleCredential
+      );
+      const firebaseIdToken = await getIdToken(userCredential.user, true);
+
+      await completeGoogleSignIn(firebaseIdToken);
       navigation.goBack();
     } catch (error: any) {
-      if (isErrorWithCode(error)) {
+      if (axios.isAxiosError(error)) {
+        const serverMessage =
+          error.response?.data?.message ||
+          error.response?.data?.errors?.id_token?.[0] ||
+          (error.response?.status
+            ? `Server rejected sign-in (HTTP ${error.response.status}).`
+            : 'Could not reach the iUMAMi server. Check your internet connection and try again.');
+        setErrorMsg(serverMessage);
+      } else if (
+        typeof error?.code === 'string' &&
+        error.code.startsWith('auth/')
+      ) {
+        setErrorMsg(
+          error.message ||
+            'Firebase Authentication failed. Verify Google Sign-In is enabled in Firebase Console.'
+        );
+      } else if (isErrorWithCode(error)) {
         if (error.code === statusCodes.SIGN_IN_CANCELLED) {
           setSigningIn(false);
           return;
@@ -100,18 +130,16 @@ export function AuthScreen() {
           String(error.message || '').includes('DEVELOPER_ERROR')
         ) {
           setErrorMsg(
-            'Google Sign-In configuration error (Code 10). Check that your Android OAuth Client ID has package com.iumamiapp and your debug SHA-1 fingerprint.'
+            'Google Sign-In configuration error (Code 10). Check that your Android OAuth Client ID has package com.iumamiapp and your SHA-1 fingerprint.'
           );
         } else {
           setErrorMsg(error.message || 'Google Sign-In failed.');
         }
       } else {
-        const serverMessage =
-          error?.response?.data?.message ||
-          error?.response?.data?.errors?.id_token?.[0] ||
+        setErrorMsg(
           error?.message ||
-          'Could not connect to the iUMAMi server. Ensure Laravel is running and adb reverse is active.';
-        setErrorMsg(serverMessage);
+            'Sign-in failed unexpectedly. Please try again.'
+        );
       }
     } finally {
       setSigningIn(false);

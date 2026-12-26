@@ -1,17 +1,9 @@
 import axios from 'axios';
-import { Platform } from 'react-native';
+import { ENV_CONFIG } from '../config/env';
 
-// Android Emulator / USB via `adb reverse tcp:8000 tcp:8000` uses 127.0.0.1
-export const API_BASE_URL =
-  Platform.OS === 'android'
-    ? 'http://127.0.0.1:8000/api/v1'
-    : 'http://127.0.0.1:8000/api/v1';
+export const API_BASE_URL = ENV_CONFIG.apiBaseUrl;
 
-export const REVERB_CONFIG = {
-  host: '127.0.0.1',
-  port: 9000,
-  scheme: 'http',
-};
+export const REVERB_CONFIG = ENV_CONFIG.reverb;
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -49,6 +41,7 @@ apiClient.interceptors.response.use(
     if (
       status === 401 &&
       hasAuthHeader &&
+      !url.includes('/auth/firebase') &&
       !url.includes('/auth/google') &&
       unauthorizedHandler
     ) {

@@ -3,11 +3,11 @@ import { apiClient } from './client';
 import { GoogleAuthResponse, MeResponse } from '../types/models';
 
 export async function loginWithGoogleIdToken(
-  idToken: string,
+  firebaseIdToken: string,
   deviceName?: string
 ): Promise<GoogleAuthResponse['data']> {
-  const { data } = await apiClient.post<GoogleAuthResponse>('/auth/google', {
-    id_token: idToken,
+  const { data } = await apiClient.post<GoogleAuthResponse>('/auth/firebase', {
+    id_token: firebaseIdToken,
     device_name:
       deviceName || (Platform.OS === 'ios' ? 'iOS App' : 'Android App'),
   });

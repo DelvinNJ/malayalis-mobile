@@ -1,3 +1,7 @@
+import {
+  getAuth,
+  signOut as firebaseSignOut,
+} from '@react-native-firebase/auth';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { create } from 'zustand';
 import { fetchBootstrap, fetchHealth } from '../api/bootstrapApi';
@@ -357,6 +361,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     }
     try {
+      await firebaseSignOut(getAuth());
+    } catch {
+      // Ignore
+    }
+    try {
       await GoogleSignin.signOut();
     } catch {
       // Ignore
@@ -416,6 +425,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   deleteAccount: async () => {
     if (get().authToken) {
       await unregisterPushTokenFromBackend(get().fcmToken);
+    }
+    try {
+      await firebaseSignOut(getAuth());
+    } catch {
+      // Ignore
     }
     try {
       await GoogleSignin.signOut();

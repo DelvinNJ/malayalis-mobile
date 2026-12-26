@@ -40,6 +40,7 @@ import {
   updateCustomerProfile,
 } from '../api/contentApi';
 import { APP_INFO, APP_VERSION_LABEL } from '../config/appInfo';
+import { ACTIVE_ENV, ENV_CONFIG } from '../config/env';
 import { useAppStore } from '../stores/useAppStore';
 import { colors, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
@@ -492,6 +493,7 @@ export function ProfileScreen() {
         <View style={styles.versionWrap}>
           <Text style={styles.versionText}>
             {APP_INFO.name} {APP_VERSION_LABEL}
+            {ACTIVE_ENV !== 'production' ? ` • ${ENV_CONFIG.label}` : ''}
             {apiVersion ? ` • API ${apiVersion}` : ''}
           </Text>
           <View style={styles.versionStatusRow}>
