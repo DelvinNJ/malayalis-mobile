@@ -1,33 +1,41 @@
 {
   "project_info": {
-    "project_number": "479512592570",
-    "project_id": "malayalis",
-    "storage_bucket": "malayalis.firebasestorage.app"
+    "project_number": "671698152246",
+    "project_id": "malayalis-iumami",
+    "storage_bucket": "malayalis-iumami.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:479512592570:android:c869ef6948599877414283",
+        "mobilesdk_app_id": "1:671698152246:android:9baff659dd25753be2e197",
         "android_client_info": {
           "package_name": "com.iumamiapp"
         }
       },
       "oauth_client": [
         {
-          "client_id": "479512592570-o8o5jqe03sqkunb0ftuddhblf70sov3t.apps.googleusercontent.com",
+          "client_id": "671698152246-iv886geubddinfqtrn4tfgpkgjakdvvq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.iumamiapp",
+            "certificate_hash": "788b4b236b5946425f48327cb1f04814d350e3f1"
+          }
+        },
+        {
+          "client_id": "671698152246-l38tue8ijnnrrsa4ghiv6arrmv8sdao9.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyB5yMex3YnMS7bXcjZM9-DynwNJiV87DEE"
+          "current_key": "AIzaSyCwu67aDdhcZ_wTclc6DHt7uoYJ7fur-7w"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "479512592570-o8o5jqe03sqkunb0ftuddhblf70sov3t.apps.googleusercontent.com",
+              "client_id": "671698152246-l38tue8ijnnrrsa4ghiv6arrmv8sdao9.apps.googleusercontent.com",
               "client_type": 3
             }
           ]
