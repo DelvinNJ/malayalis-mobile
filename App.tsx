@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { SingleStoreConflictModal } from './src/components/SingleStoreConflictModal';
+import { AppSplashLoader } from './src/components/AppSplashLoader';
+import { CartFeedbackProvider } from './src/context/CartFeedbackContext';
 import { configureGoogleSignIn } from './src/config/googleAuth';
 import { navigateToOrderTracking } from './src/navigation/navigationRef';
 import { setupPushNotificationListeners } from './src/notifications/pushNotifications';
@@ -10,6 +12,7 @@ import { useAppStore } from './src/stores/useAppStore';
 export default function App() {
   const loadBootstrap = useAppStore((s) => s.loadBootstrap);
   const hydrateAuth = useAppStore((s) => s.hydrateAuth);
+  const apiStatus = useAppStore((s) => s.apiStatus);
 
   useEffect(() => {
     configureGoogleSignIn();
@@ -40,10 +43,15 @@ export default function App() {
     };
   }, [loadBootstrap, hydrateAuth]);
 
+  const isBootstrapReady = apiStatus === 'connected' || apiStatus === 'offline';
+
   return (
     <SafeAreaProvider>
-      <RootNavigator />
-      <SingleStoreConflictModal />
+      <CartFeedbackProvider>
+        <RootNavigator />
+        <SingleStoreConflictModal />
+        <AppSplashLoader isReady={isBootstrapReady} />
+      </CartFeedbackProvider>
     </SafeAreaProvider>
   );
 }

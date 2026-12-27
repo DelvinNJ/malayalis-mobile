@@ -37,13 +37,19 @@ export function subscribeToUserOrders({
   }
 
   const host =
-    realtimeConfig?.host && realtimeConfig.host !== 'localhost'
+    realtimeConfig?.host &&
+    realtimeConfig.host !== 'localhost' &&
+    realtimeConfig.host !== '127.0.0.1'
       ? realtimeConfig.host
       : REVERB_CONFIG.host;
   const port = realtimeConfig?.port || REVERB_CONFIG.port;
-  const wsScheme = realtimeConfig?.scheme === 'https' ? 'wss' : 'ws';
+  const wsScheme =
+    (realtimeConfig?.scheme || REVERB_CONFIG.scheme) === 'https' ? 'wss' : 'ws';
+  const isDefaultPort =
+    (wsScheme === 'wss' && port === 443) || (wsScheme === 'ws' && port === 80);
+  const hostWithPort = isDefaultPort ? host : `${host}:${port}`;
   const channelName = `private-user.${userId}`;
-  const wsUrl = `${wsScheme}://${host}:${port}/app/${encodeURIComponent(
+  const wsUrl = `${wsScheme}://${hostWithPort}/app/${encodeURIComponent(
     appKey
   )}?protocol=7&client=js&version=8.4.0&flash=false`;
 

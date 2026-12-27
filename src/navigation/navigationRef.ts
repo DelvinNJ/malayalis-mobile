@@ -17,6 +17,12 @@ export function navigateToOrderTracking(orderId: number): void {
   }
 }
 
+export function navigateToCartTab(): void {
+  if (navigationRef.isReady()) {
+    navigationRef.navigate('MainTabs', { screen: 'CartTab' });
+  }
+}
+
 export function flushPendingNavigation(): void {
   if (pendingOrderId !== null && navigationRef.isReady()) {
     const targetId = pendingOrderId;

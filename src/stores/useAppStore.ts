@@ -1,3 +1,7 @@
+import {
+  getAuth,
+  signOut as firebaseSignOut,
+} from '@react-native-firebase/auth';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { create } from 'zustand';
 import { fetchBootstrap, fetchHealth } from '../api/bootstrapApi';
@@ -128,7 +132,7 @@ interface AppState {
     deliveryType: 'delivery' | 'pickup';
     address?: UserAddress | null;
     pickupTimeIso?: string | null;
-    orderNotes: string;
+    orderNotes?: string;
     couponId?: number | null;
     couponCode?: string | null;
   }) => Promise<Order>;
@@ -357,6 +361,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     }
     try {
+      await firebaseSignOut(getAuth());
+    } catch {
+      // Ignore
+    }
+    try {
       await GoogleSignin.signOut();
     } catch {
       // Ignore
@@ -416,6 +425,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   deleteAccount: async () => {
     if (get().authToken) {
       await unregisterPushTokenFromBackend(get().fcmToken);
+    }
+    try {
+      await firebaseSignOut(getAuth());
+    } catch {
+      // Ignore
     }
     try {
       await GoogleSignin.signOut();
@@ -813,7 +827,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       payment_method: 'COD',
       coupon_id: couponId ?? null,
       coupon_code: couponCode ?? null,
-      order_notes: orderNotes.trim(),
+      order_notes: orderNotes?.trim() || null,
     });
 
     set((state) => ({
