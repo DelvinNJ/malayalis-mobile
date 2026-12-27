@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
@@ -18,35 +21,30 @@ import {
   Edit3,
   LogIn,
   MapPin,
-  Navigation,
   Plus,
   Trash2,
+  X,
 } from 'lucide-react-native';
 import { useAppStore } from '../stores/useAppStore';
 import { colors, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { EmptyState } from '../components/EmptyState';
+import {
+  MapLocationPicker,
+  StoreDeliveryZone,
+} from '../components/MapLocationPicker';
+import { Coordinates, GeocodedAddress } from '../services/locationService';
 import { RootStackParamList } from '../navigation/types';
 import { UserAddress } from '../types/models';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-const MALTA_LOCALITIES = [
-  { name: 'Sliema', lat: 35.9122, lng: 14.5042 },
-  { name: 'Valletta', lat: 35.8989, lng: 14.5146 },
-  { name: "St Julian's", lat: 35.9184, lng: 14.4894 },
-  { name: 'Msida', lat: 35.8958, lng: 14.4869 },
-  { name: 'Birkirkara', lat: 35.8972, lng: 14.4611 },
-  { name: 'Mosta', lat: 35.9092, lng: 14.4256 },
-  { name: 'Qawra', lat: 35.9544, lng: 14.4167 },
-  { name: 'Mellieha', lat: 35.9564, lng: 14.3622 },
-  { name: 'Marsaskala', lat: 35.8625, lng: 14.567 },
-];
-
 export function AddressesScreen() {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const user = useAppStore((s) => s.user);
   const authToken = useAppStore((s) => s.authToken);
+  const cartStore = useAppStore((s) => s.cartStore);
   const addresses = useAppStore((s) => s.addresses);
   const addressesLoading = useAppStore((s) => s.addressesLoading);
   const syncAddresses = useAppStore((s) => s.syncAddresses);
@@ -56,16 +54,18 @@ export function AddressesScreen() {
   const setPrimaryAddress = useAppStore((s) => s.setPrimaryAddress);
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [formSessionKey, setFormSessionKey] = useState(0);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingIsPrimary, setEditingIsPrimary] = useState(false);
   const [type, setType] = useState<'Home' | 'Work' | 'Other'>('Home');
   const [line1, setLine1] = useState('');
+  const [line2, setLine2] = useState('');
   const [postalCode, setPostalCode] = useState('');
-  const [city, setCity] = useState(MALTA_LOCALITIES[0].name);
-  const [lat, setLat] = useState(MALTA_LOCALITIES[0].lat);
-  const [lng, setLng] = useState(MALTA_LOCALITIES[0].lng);
+  const [city, setCity] = useState('');
+  const [coordinate, setCoordinate] = useState<Coordinates | null>(null);
   const [phone, setPhone] = useState(user?.phone || '+356 ');
   const [saving, setSaving] = useState(false);
+  const [isMapTouching, setIsMapTouching] = useState(false);
 
   useEffect(() => {
     if (authToken) {
@@ -73,16 +73,33 @@ export function AddressesScreen() {
     }
   }, [authToken, syncAddresses]);
 
+  const activeStoreZone = useMemo<StoreDeliveryZone | null>(() => {
+    if (
+      !cartStore ||
+      cartStore.latitude === null ||
+      cartStore.longitude === null
+    ) {
+      return null;
+    }
+    return {
+      name: cartStore.name,
+      latitude: cartStore.latitude,
+      longitude: cartStore.longitude,
+      radiusKm: cartStore.delivery_radius || 0,
+    };
+  }, [cartStore]);
+
   const openAddModal = () => {
     setEditingId(null);
     setEditingIsPrimary(addresses.length === 0);
     setType('Home');
     setLine1('');
+    setLine2('');
     setPostalCode('');
-    setCity(MALTA_LOCALITIES[0].name);
-    setLat(MALTA_LOCALITIES[0].lat);
-    setLng(MALTA_LOCALITIES[0].lng);
+    setCity('');
+    setCoordinate(null);
     setPhone(user?.phone || '+356 ');
+    setFormSessionKey((k) => k + 1);
     setModalVisible(true);
   };
 
@@ -91,25 +108,68 @@ export function AddressesScreen() {
     setEditingIsPrimary(addr.is_primary);
     setType(addr.type);
     setLine1(addr.address_line_1);
+    setLine2(addr.address_line_2 || '');
     setPostalCode(addr.postal_code || '');
     setCity(addr.city);
-    setLat(addr.latitude);
-    setLng(addr.longitude);
+    setCoordinate(
+      addr.latitude !== 0 || addr.longitude !== 0
+        ? { latitude: addr.latitude, longitude: addr.longitude }
+        : null
+    );
     setPhone(addr.phone);
+    setFormSessionKey((k) => k + 1);
     setModalVisible(true);
   };
 
-  const selectLocality = (loc: (typeof MALTA_LOCALITIES)[number]) => {
-    setCity(loc.name);
-    setLat(loc.lat);
-    setLng(loc.lng);
+  const handleSelectLocation = useCallback(
+    (coords: Coordinates, geocoded: GeocodedAddress | null) => {
+      setCoordinate(coords);
+      if (!geocoded) return;
+
+      if (geocoded.addressLine1) {
+        setLine1(geocoded.addressLine1);
+      }
+      if (geocoded.addressLine2) {
+        setLine2(geocoded.addressLine2);
+      }
+      if (geocoded.city) {
+        setCity(geocoded.city);
+      }
+      if (geocoded.postalCode) {
+        setPostalCode(geocoded.postalCode);
+      }
+    },
+    []
+  );
+
+  const confirmDelete = (addr: UserAddress) => {
+    Alert.alert(
+      'Delete Address',
+      `Remove "${addr.type} — ${addr.address_line_1}" from your saved addresses?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => deleteAddress(addr.id),
+        },
+      ]
+    );
   };
 
   const handleSave = async () => {
+    if (!coordinate) {
+      Alert.alert(
+        'Pin Required',
+        'Please tap on the map, search an address, or press Current to select your delivery location.'
+      );
+      return;
+    }
+
     if (!line1.trim() || !city.trim() || phone.trim().length < 7) {
       Alert.alert(
         'Missing Details',
-        'Please enter street address, locality, and a valid Malta phone number.'
+        'Please enter street address, city / locality, and a valid phone number.'
       );
       return;
     }
@@ -119,11 +179,12 @@ export function AddressesScreen() {
       const payload = {
         type,
         address_line_1: line1.trim(),
+        address_line_2: line2.trim() || undefined,
         city: city.trim(),
         postal_code: postalCode.trim() || undefined,
         phone: phone.trim(),
-        latitude: lat,
-        longitude: lng,
+        latitude: coordinate.latitude,
+        longitude: coordinate.longitude,
         is_primary: editingIsPrimary,
       };
 
@@ -147,13 +208,13 @@ export function AddressesScreen() {
     return (
       <ScreenLayout
         title="Saved Addresses"
-        subtitle="Manage Malta delivery locations"
+        subtitle="Pin delivery locations via map or GPS"
         onBack={() => navigation.goBack()}
       >
         <EmptyState
           icon={<LogIn size={30} color={colors.primary} />}
           title="Sign in to manage addresses"
-          subtitle="Sign in with your Google account to save up to 3 Malta delivery locations."
+          subtitle="Sign in with your Google account to save up to 3 delivery locations."
           actionLabel="Continue with Google"
           onAction={() => navigation.navigate('Auth')}
         />
@@ -190,8 +251,8 @@ export function AddressesScreen() {
           <EmptyState
             icon={<MapPin size={30} color={colors.primary} />}
             title="No saved addresses"
-            subtitle="Save up to 3 pinned Malta locations for faster checkout."
-            actionLabel="Add Address"
+            subtitle="Pin your location on the map or use your current GPS location for accurate delivery."
+            actionLabel="Add Address on Map"
             onAction={openAddModal}
           />
         ) : (
@@ -215,7 +276,7 @@ export function AddressesScreen() {
                     <Edit3 size={16} color={colors.primary} />
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => deleteAddress(addr.id)}
+                    onPress={() => confirmDelete(addr)}
                     hitSlop={8}
                   >
                     <Trash2 size={16} color={colors.danger} />
@@ -223,13 +284,16 @@ export function AddressesScreen() {
                 </View>
               </View>
 
-              <Text style={styles.line}>{addr.address_line_1}</Text>
+              <Text style={styles.line}>
+                {addr.address_line_1}
+                {addr.address_line_2 ? `, ${addr.address_line_2}` : ''}
+              </Text>
               <Text style={styles.meta}>
                 {addr.city}
                 {addr.postal_code ? ` (${addr.postal_code})` : ''} • {addr.phone}
               </Text>
               <Text style={styles.coords}>
-                GPS Pin: {addr.latitude.toFixed(4)}, {addr.longitude.toFixed(4)}
+                GPS Pin: {addr.latitude.toFixed(5)}, {addr.longitude.toFixed(5)}
               </Text>
 
               {!addr.is_primary && (
@@ -248,132 +312,164 @@ export function AddressesScreen() {
 
       <Modal
         visible={modalVisible}
-        transparent
         animationType="slide"
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.backdrop}>
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>
-              {editingId !== null
-                ? 'Edit Delivery Address'
-                : 'Add Malta Delivery Address'}
-            </Text>
-
-            <View style={styles.mapPreview}>
-              <Navigation size={18} color={colors.primary} />
-              <Text style={styles.mapPreviewText}>
-                {city} Pin ({lat.toFixed(4)}, {lng.toFixed(4)})
+        <KeyboardAvoidingView
+          style={styles.modalRoot}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View
+            style={[
+              styles.modalHeader,
+              { paddingTop: Math.max(insets.top, spacing.md) },
+            ]}
+          >
+            <View style={styles.modalHeaderText}>
+              <Text style={styles.sheetTitle}>
+                {editingId !== null
+                  ? 'Edit Delivery Address'
+                  : 'Add Delivery Address'}
               </Text>
-              <Text style={styles.mapPreviewSub}>
-                Select a Malta locality below for accurate delivery radius check
+              <Text style={styles.sheetSub}>
+                Pin on the map or use your current GPS location
               </Text>
             </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.localityRow}
+            <TouchableOpacity
+              onPress={() => setModalVisible(false)}
+              style={styles.closeBtn}
+              hitSlop={8}
             >
-              {MALTA_LOCALITIES.map((loc) => {
-                const active = city === loc.name;
-                return (
+              <X size={18} color={colors.heading} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            scrollEnabled={!isMapTouching}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.modalScroll}
+          >
+            {modalVisible && (
+              <MapLocationPicker
+                key={formSessionKey}
+                coordinate={coordinate}
+                onSelectLocation={handleSelectLocation}
+                storeZone={activeStoreZone}
+                height={250}
+                onMapTouchChange={setIsMapTouching}
+              />
+            )}
+
+            <View style={styles.formSection}>
+              <Text style={styles.fieldLabel}>SAVE AS</Text>
+              <View style={styles.typeRow}>
+                {(['Home', 'Work', 'Other'] as const).map((t) => (
                   <TouchableOpacity
-                    key={loc.name}
-                    onPress={() => selectLocality(loc)}
+                    key={t}
+                    onPress={() => setType(t)}
                     style={[
-                      styles.localityChip,
-                      active && styles.localityChipActive,
+                      styles.typeChip,
+                      type === t && styles.typeChipActive,
                     ]}
                   >
                     <Text
                       style={[
-                        styles.localityText,
-                        active && styles.localityTextActive,
+                        styles.typeChipText,
+                        type === t && styles.typeChipTextActive,
                       ]}
                     >
-                      {loc.name}
+                      {t}
                     </Text>
                   </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+                ))}
+              </View>
 
-            <View style={styles.typeRow}>
-              {(['Home', 'Work', 'Other'] as const).map((t) => (
-                <TouchableOpacity
-                  key={t}
-                  onPress={() => setType(t)}
-                  style={[styles.typeChip, type === t && styles.typeChipActive]}
-                >
-                  <Text
-                    style={[
-                      styles.typeChipText,
-                      type === t && styles.typeChipTextActive,
-                    ]}
-                  >
-                    {t}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TextInput
-              value={line1}
-              onChangeText={setLine1}
-              placeholder="Street address, flat / building name"
-              placeholderTextColor={colors.muted}
-              style={styles.input}
-            />
-            <View style={styles.twoCol}>
+              <Text style={styles.fieldLabel}>
+                STREET ADDRESS / FLAT / BUILDING *
+              </Text>
               <TextInput
-                value={city}
-                onChangeText={setCity}
-                placeholder="Locality / City"
+                value={line1}
+                onChangeText={setLine1}
+                placeholder="e.g. Apt 4, 2nd Floor, Tower Road"
                 placeholderTextColor={colors.muted}
-                style={[styles.input, styles.flex]}
+                style={styles.input}
               />
-              <TextInput
-                value={postalCode}
-                onChangeText={setPostalCode}
-                placeholder="Postcode"
-                placeholderTextColor={colors.muted}
-                autoCapitalize="characters"
-                style={[styles.input, styles.postcodeInput]}
-              />
-            </View>
-            <TextInput
-              value={phone}
-              onChangeText={setPhone}
-              placeholder="Malta Phone (+356 ...)"
-              placeholderTextColor={colors.muted}
-              keyboardType="phone-pad"
-              style={styles.input}
-            />
 
-            <View style={styles.actions}>
-              <TouchableOpacity
-                onPress={() => setModalVisible(false)}
-                style={styles.cancelBtn}
-              >
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSave}
-                disabled={saving}
-                style={styles.saveBtn}
-              >
-                {saving ? (
-                  <ActivityIndicator size="small" color={colors.white} />
-                ) : (
-                  <Text style={styles.saveText}>
-                    {editingId !== null ? 'Update Address' : 'Save Address'}
-                  </Text>
-                )}
-              </TouchableOpacity>
+              <Text style={styles.fieldLabel}>
+                AREA / LANDMARK (OPTIONAL)
+              </Text>
+              <TextInput
+                value={line2}
+                onChangeText={setLine2}
+                placeholder="e.g. Near Independence Garden"
+                placeholderTextColor={colors.muted}
+                style={styles.input}
+              />
+
+              <View style={styles.twoCol}>
+                <View style={styles.flex}>
+                  <Text style={styles.fieldLabel}>CITY / LOCALITY *</Text>
+                  <TextInput
+                    value={city}
+                    onChangeText={setCity}
+                    placeholder="Auto-filled from map"
+                    placeholderTextColor={colors.muted}
+                    style={styles.input}
+                  />
+                </View>
+                <View style={styles.postcodeCol}>
+                  <Text style={styles.fieldLabel}>POSTCODE</Text>
+                  <TextInput
+                    value={postalCode}
+                    onChangeText={setPostalCode}
+                    placeholder="SLM 1601"
+                    placeholderTextColor={colors.muted}
+                    autoCapitalize="characters"
+                    style={styles.input}
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.fieldLabel}>CONTACT PHONE *</Text>
+              <TextInput
+                value={phone}
+                onChangeText={setPhone}
+                placeholder="+356 XXXX XXXX"
+                placeholderTextColor={colors.muted}
+                keyboardType="phone-pad"
+                style={styles.input}
+              />
             </View>
+          </ScrollView>
+
+          <View
+            style={[
+              styles.modalFooter,
+              { paddingBottom: Math.max(insets.bottom, spacing.md) },
+            ]}
+          >
+            <TouchableOpacity
+              onPress={() => setModalVisible(false)}
+              style={styles.cancelBtn}
+            >
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleSave}
+              disabled={saving}
+              style={[styles.saveBtn, !coordinate && styles.saveBtnHint]}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color={colors.white} />
+              ) : (
+                <Text style={styles.saveText}>
+                  {editingId !== null ? 'Update Address' : 'Save Address'}
+                </Text>
+              )}
+            </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </ScreenLayout>
   );
@@ -468,65 +564,62 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.primary,
   },
-  backdrop: {
+  modalRoot: {
     flex: 1,
-    backgroundColor: 'rgba(15,23,42,0.55)',
-    justifyContent: 'flex-end',
+    backgroundColor: colors.background,
   },
-  sheet: {
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xxl,
-    borderTopRightRadius: radius.xxl,
-    padding: spacing.xl,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
     gap: spacing.md,
+  },
+  modalHeaderText: {
+    flex: 1,
   },
   sheetTitle: {
     fontSize: 18,
     fontWeight: '900',
     color: colors.heading,
   },
-  mapPreview: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    alignItems: 'center',
-    gap: 3,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
+  sheetSub: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 2,
   },
-  mapPreviewText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.primaryDark,
-  },
-  mapPreviewSub: {
-    fontSize: 11,
-    color: colors.body,
-    textAlign: 'center',
-  },
-  localityRow: {
-    gap: spacing.xs,
-    paddingVertical: 2,
-  },
-  localityChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+  closeBtn: {
+    width: 36,
+    height: 36,
     borderRadius: radius.full,
     backgroundColor: colors.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalScroll: {
+    padding: spacing.lg,
+    gap: spacing.lg,
+    paddingBottom: spacing.xxxl,
+  },
+  formSection: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
+    gap: spacing.sm,
+    ...shadow.card,
   },
-  localityChipActive: {
-    backgroundColor: colors.secondary,
-    borderColor: colors.secondary,
-  },
-  localityText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.body,
-  },
-  localityTextActive: {
-    color: colors.accent,
+  fieldLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.muted,
+    letterSpacing: 0.7,
+    marginTop: 4,
   },
   typeRow: {
     flexDirection: 'row',
@@ -534,7 +627,7 @@ const styles = StyleSheet.create({
   },
   typeChip: {
     flex: 1,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -556,20 +649,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
   },
-  postcodeInput: {
-    width: 110,
+  postcodeCol: {
+    width: 118,
   },
   input: {
     backgroundColor: colors.surfaceAlt,
     borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
     paddingHorizontal: spacing.md,
-    height: 46,
+    height: 45,
     fontSize: 13,
     color: colors.heading,
   },
-  actions: {
+  modalFooter: {
     flexDirection: 'row',
     gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    ...shadow.floating,
   },
   cancelBtn: {
     flex: 1,
@@ -578,6 +679,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   cancelText: {
     fontSize: 13,
@@ -585,14 +687,18 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   saveBtn: {
-    flex: 1,
+    flex: 2,
     paddingVertical: 13,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveBtnHint: {
+    opacity: 0.75,
   },
   saveText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '800',
     color: colors.white,
   },

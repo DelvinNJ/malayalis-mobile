@@ -1,8 +1,9 @@
 import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Clock, MapPin, Star, Truck } from 'lucide-react-native';
 import { Store } from '../types/models';
 import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
+import { AnimatedPressScale } from './AnimatedPressScale';
 
 interface StoreCardProps {
   store: Store;
@@ -20,12 +21,12 @@ export function StoreCard({ store, onPress, compact = true }: StoreCardProps) {
   const etaLabel = store.eta_minutes || '25–35 min';
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.9}
+    <AnimatedPressScale
       onPress={onPress}
-      style={[styles.card, compact ? styles.cardCompact : styles.cardFull]}
+      style={compact ? styles.cardCompact : styles.cardFull}
     >
-      <View style={styles.imageWrap}>
+      <View style={styles.card}>
+        <View style={styles.imageWrap}>
         <Image source={{ uri: store.image_url }} style={styles.image} />
         <View style={styles.ratingBadge}>
           <Star size={11} color={colors.star} fill={colors.star} />
@@ -71,7 +72,8 @@ export function StoreCard({ store, onPress, compact = true }: StoreCardProps) {
           </View>
         </View>
       </View>
-    </TouchableOpacity>
+      </View>
+    </AnimatedPressScale>
   );
 }
 

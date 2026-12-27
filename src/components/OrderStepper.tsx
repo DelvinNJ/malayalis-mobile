@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import {
   Bike,
   Check,
@@ -17,6 +17,49 @@ interface OrderStepperProps {
 }
 
 export function OrderStepper({ status, deliveryType }: OrderStepperProps) {
+  const pulseScale = useRef(new Animated.Value(1)).current;
+  const pulseOpacity = useRef(new Animated.Value(0.65)).current;
+
+  useEffect(() => {
+    if (status === 'delivered' || status === 'cancelled') {
+      return;
+    }
+
+    const loop = Animated.loop(
+      Animated.parallel([
+        Animated.sequence([
+          Animated.timing(pulseScale, {
+            toValue: 1.75,
+            duration: 1300,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseScale, {
+            toValue: 1,
+            duration: 0,
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(pulseOpacity, {
+            toValue: 0,
+            duration: 1300,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseOpacity, {
+            toValue: 0.65,
+            duration: 0,
+            useNativeDriver: true,
+          }),
+        ]),
+      ])
+    );
+
+    loop.start();
+    return () => loop.stop();
+  }, [pulseOpacity, pulseScale, status]);
+
   if (status === 'cancelled') {
     return (
       <View style={styles.cancelledBox}>
@@ -86,14 +129,28 @@ export function OrderStepper({ status, deliveryType }: OrderStepperProps) {
         return (
           <View key={step.key} style={styles.row}>
             <View style={styles.railCol}>
-              <View
-                style={[
-                  styles.dot,
-                  done && styles.dotDone,
-                  active && styles.dotActive,
-                ]}
-              >
-                {renderIcon(step.key, done, active)}
+              <View style={styles.dotWrap}>
+                {active && (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.activeHalo,
+                      {
+                        opacity: pulseOpacity,
+                        transform: [{ scale: pulseScale }],
+                      },
+                    ]}
+                  />
+                )}
+                <View
+                  style={[
+                    styles.dot,
+                    done && styles.dotDone,
+                    active && styles.dotActive,
+                  ]}
+                >
+                  {renderIcon(step.key, done, active)}
+                </View>
               </View>
               {!isLast && (
                 <View
@@ -130,6 +187,19 @@ const styles = StyleSheet.create({
   railCol: {
     width: 32,
     alignItems: 'center',
+  },
+  dotWrap: {
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeHalo: {
+    position: 'absolute',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(19, 110, 67, 0.35)',
   },
   dot: {
     width: 28,
