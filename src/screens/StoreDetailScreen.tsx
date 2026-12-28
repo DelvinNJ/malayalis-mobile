@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   RefreshControl,
   ScrollView,
@@ -18,6 +17,7 @@ import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { ProductCard } from '../components/ProductCard';
 import { EmptyState } from '../components/EmptyState';
+import { StoreDetailSkeleton } from '../components/SkeletonLoader';
 import { RootStackParamList } from '../navigation/types';
 import { Category, Product, Store, StoreOpeningHour } from '../types/models';
 
@@ -129,10 +129,7 @@ export function StoreDetailScreen() {
       onBack={() => navigation.goBack()}
     >
       {loading && !store ? (
-        <View style={styles.loaderBox}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loaderText}>Loading store menu...</Text>
-        </View>
+        <StoreDetailSkeleton />
       ) : !store ? (
         <EmptyState
           icon={<WifiOff size={28} color={colors.warning} />}
@@ -292,17 +289,6 @@ export function StoreDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  loaderBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-  },
-  loaderText: {
-    fontSize: 13,
-    color: colors.muted,
-    fontWeight: '600',
-  },
   scrollContent: {
     paddingBottom: spacing.xxxl,
   },

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
+  Animated,
+  Easing,
   RefreshControl,
   ScrollView,
   StatusBar,
@@ -31,6 +32,8 @@ import { StoreCard } from '../components/StoreCard';
 import { ProductCard } from '../components/ProductCard';
 import { SectionHeader } from '../components/SectionHeader';
 import { EmptyState } from '../components/EmptyState';
+import { HomeSkeleton } from '../components/SkeletonLoader';
+import { AnimatedPressScale } from '../components/AnimatedPressScale';
 import { RootStackParamList } from '../navigation/types';
 import { AdBanner, Product, Store } from '../types/models';
 
@@ -100,6 +103,48 @@ export function HomeScreen() {
     ['pending', 'processing', 'ready_for_pickup', 'picked_up'].includes(o.status)
   );
 
+  // Subtle live indicator pulse when an active order is in progress
+  const livePulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!activeOrder) {
+      livePulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(livePulse, {
+          toValue: 1,
+          duration: 1200,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(livePulse, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [activeOrder, livePulse]);
+
+  // Smooth fade-in when storefront content appears
+  const contentOpacity = useRef(new Animated.Value(0)).current;
+  const hasContent = stores.length > 0 || products.length > 0;
+  useEffect(() => {
+    if (!homeLoading && hasContent) {
+      Animated.timing(contentOpacity, {
+        toValue: 1,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    } else if (homeLoading && !hasContent) {
+      contentOpacity.setValue(0);
+    }
+  }, [homeLoading, hasContent, contentOpacity]);
+
   const productPairs = useMemo(() => {
     const pairs: Array<[Product, Product | null]> = [];
     for (let i = 0; i < products.length; i += 2) {
@@ -142,7 +187,30 @@ export function HomeScreen() {
             style={styles.bellBtn}
           >
             <Bell size={18} color={colors.white} />
-            {activeOrder && <View style={styles.bellDot} />}
+            {activeOrder && (
+              <>
+                <Animated.View
+                  style={[
+                    styles.bellDotPulse,
+                    {
+                      opacity: livePulse.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.85, 0],
+                      }),
+                      transform: [
+                        {
+                          scale: livePulse.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [1, 2.3],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+                <View style={styles.bellDot} />
+              </>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -178,33 +246,59 @@ export function HomeScreen() {
       >
         {/* Live Active Order Banner */}
         {activeOrder && (
-          <TouchableOpacity
-            activeOpacity={0.9}
+          <AnimatedPressScale
             onPress={() =>
               navigation.navigate('OrderTracking', { orderId: activeOrder.id })
             }
-            style={styles.liveOrderCard}
+            scaleTo={0.975}
+            style={styles.liveOrderWrap}
           >
-            <View style={styles.liveIconWrap}>
-              <Bike size={18} color={colors.secondary} />
+            <View style={styles.liveOrderCard}>
+              <View style={styles.liveIconWrap}>
+                <Bike size={18} color={colors.secondary} />
+              </View>
+              <View style={styles.liveOrderInfo}>
+                <View style={styles.liveTitleRow}>
+                  <View style={styles.liveDotWrap}>
+                    <Animated.View
+                      style={[
+                        styles.liveDotHalo,
+                        {
+                          opacity: livePulse.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0.75, 0],
+                          }),
+                          transform: [
+                            {
+                              scale: livePulse.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [1, 2.4],
+                              }),
+                            },
+                          ],
+                        },
+                      ]}
+                    />
+                    <View style={styles.liveDotCore} />
+                  </View>
+                  <Text style={styles.liveOrderTitle}>
+                    Live Order #{activeOrder.order_number}
+                  </Text>
+                </View>
+                <Text style={styles.liveOrderSub} numberOfLines={1}>
+                  {activeOrder.store_name} •{' '}
+                  {activeOrder.status.replace(/_/g, ' ').toUpperCase()}
+                  {activeOrder.estimated_delivery_time
+                    ? ` (~${activeOrder.estimated_delivery_time}m)`
+                    : ''}
+                </Text>
+              </View>
+              <View style={styles.trackPill}>
+                <Text style={styles.trackText}>Track</Text>
+                <ChevronRight size={14} color={colors.white} />
+              </View>
             </View>
-            <View style={styles.liveOrderInfo}>
-              <Text style={styles.liveOrderTitle}>
-                Live Order #{activeOrder.order_number}
-              </Text>
-              <Text style={styles.liveOrderSub} numberOfLines={1}>
-                {activeOrder.store_name} •{' '}
-                {activeOrder.status.replace(/_/g, ' ').toUpperCase()}
-                {activeOrder.estimated_delivery_time
-                  ? ` (~${activeOrder.estimated_delivery_time}m)`
-                  : ''}
-              </Text>
-            </View>
-            <View style={styles.trackPill}>
-              <Text style={styles.trackText}>Track</Text>
-              <ChevronRight size={14} color={colors.white} />
-            </View>
-          </TouchableOpacity>
+          </AnimatedPressScale>
         )}
 
         {/* Store Type Selector */}
@@ -227,12 +321,9 @@ export function HomeScreen() {
             onAction={handleRefresh}
           />
         ) : homeLoading && stores.length === 0 && products.length === 0 ? (
-          <View style={styles.loadingState}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.loadingText}>Loading Malta storefront...</Text>
-          </View>
+          <HomeSkeleton />
         ) : (
-          <>
+          <Animated.View style={{ opacity: contentOpacity }}>
             {/* Promotional Ads */}
             {ads.length > 0 && (
               <View style={styles.section}>
@@ -341,7 +432,7 @@ export function HomeScreen() {
                 </View>
               )}
             </View>
-          </>
+          </Animated.View>
         )}
       </ScrollView>
     </View>
@@ -416,6 +507,15 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: colors.accent,
   },
+  bellDotPulse: {
+    position: 'absolute',
+    top: 8,
+    right: 9,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.accent,
+  },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -434,20 +534,11 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: spacing.xxxl,
   },
-  loadingState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.xxxl * 2,
-    gap: spacing.sm,
-  },
-  loadingText: {
-    fontSize: 13,
-    color: colors.muted,
-    fontWeight: '600',
-  },
-  liveOrderCard: {
+  liveOrderWrap: {
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
+  },
+  liveOrderCard: {
     backgroundColor: colors.secondary,
     borderRadius: radius.lg,
     padding: spacing.md,
@@ -466,6 +557,30 @@ const styles = StyleSheet.create({
   },
   liveOrderInfo: {
     flex: 1,
+  },
+  liveTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  liveDotWrap: {
+    width: 10,
+    height: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  liveDotHalo: {
+    position: 'absolute',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.accent,
+  },
+  liveDotCore: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.accent,
   },
   liveOrderTitle: {
     fontSize: 13,

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
+  Animated,
   Dimensions,
   Image,
   RefreshControl,
@@ -27,6 +27,9 @@ import { useAppStore } from '../stores/useAppStore';
 import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { EmptyState } from '../components/EmptyState';
+import { ProductDetailSkeleton } from '../components/SkeletonLoader';
+import { AnimatedPressScale } from '../components/AnimatedPressScale';
+import { useCartFeedback } from '../context/CartFeedbackContext';
 import { RootStackParamList } from '../navigation/types';
 import { Product, ProductVariant } from '../types/models';
 
@@ -44,6 +47,7 @@ export function ProductDetailScreen() {
   const route = useRoute<Route>();
   const navigation = useNavigation<Nav>();
   const addToCart = useAppStore((s) => s.addToCart);
+  const { triggerAddToCart } = useCartFeedback();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
@@ -53,6 +57,18 @@ export function ProductDetailScreen() {
     useState<ProductVariant | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
+
+  const addCtaRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const ctaScale = useRef(new Animated.Value(1)).current;
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadDetail = useCallback(async () => {
     if (!route.params.slug) {
@@ -110,9 +126,56 @@ export function ProductDetailScreen() {
   const handleAdd = () => {
     if (!product) return;
     const ok = addToCart(product, selectedVariant, quantity);
-    if (ok) {
-      setAddedFeedback(true);
-      setTimeout(() => setAddedFeedback(false), 1400);
+    if (!ok) return;
+
+    ctaScale.stopAnimation();
+    Animated.sequence([
+      Animated.spring(ctaScale, {
+        toValue: 0.92,
+        friction: 6,
+        tension: 260,
+        useNativeDriver: true,
+      }),
+      Animated.spring(ctaScale, {
+        toValue: 1.04,
+        friction: 5,
+        tension: 200,
+        useNativeDriver: true,
+      }),
+      Animated.spring(ctaScale, {
+        toValue: 1,
+        friction: 5,
+        tension: 160,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    setAddedFeedback(true);
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = setTimeout(() => setAddedFeedback(false), 1400);
+
+    const payloadBase = {
+      imageUrl: product.image_url,
+      productName: selectedVariant
+        ? `${product.name} (${selectedVariant.name})`
+        : product.name,
+      quantity,
+    };
+
+    if (addCtaRef.current) {
+      addCtaRef.current.measureInWindow((x, y, width, height) => {
+        triggerAddToCart({
+          ...payloadBase,
+          startPoint:
+            width > 0 && height > 0
+              ? { x: x + width / 2, y: y + height / 2 }
+              : null,
+        });
+      });
+    } else {
+      triggerAddToCart(payloadBase);
     }
   };
 
@@ -123,10 +186,7 @@ export function ProductDetailScreen() {
       onBack={() => navigation.goBack()}
     >
       {loading && !product ? (
-        <View style={styles.loaderBox}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loaderText}>Loading product details...</Text>
-        </View>
+        <ProductDetailSkeleton />
       ) : !product ? (
         <EmptyState
           icon={<WifiOff size={28} color={colors.warning} />}
@@ -314,7 +374,7 @@ export function ProductDetailScreen() {
                     contentContainerStyle={styles.relatedRow}
                   >
                     {related.map((item) => (
-                      <TouchableOpacity
+                      <AnimatedPressScale
                         key={item.id}
                         onPress={() =>
                           navigation.push('ProductDetail', {
@@ -322,19 +382,21 @@ export function ProductDetailScreen() {
                             productId: item.id,
                           })
                         }
-                        style={styles.relatedCard}
+                        style={styles.relatedCardWrap}
                       >
-                        <Image
-                          source={{ uri: item.image_url }}
-                          style={styles.relatedImg}
-                        />
-                        <Text style={styles.relatedName} numberOfLines={1}>
-                          {item.name}
-                        </Text>
-                        <Text style={styles.relatedPrice}>
-                          {formatEuro(item.sale_price ?? item.price)}
-                        </Text>
-                      </TouchableOpacity>
+                        <View style={styles.relatedCard}>
+                          <Image
+                            source={{ uri: item.image_url }}
+                            style={styles.relatedImg}
+                          />
+                          <Text style={styles.relatedName} numberOfLines={1}>
+                            {item.name}
+                          </Text>
+                          <Text style={styles.relatedPrice}>
+                            {formatEuro(item.sale_price ?? item.price)}
+                          </Text>
+                        </View>
+                      </AnimatedPressScale>
                     ))}
                   </ScrollView>
                 </View>
@@ -365,30 +427,36 @@ export function ProductDetailScreen() {
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.88}
-              onPress={handleAdd}
-              style={[
-                styles.addCta,
-                addedFeedback && { backgroundColor: colors.secondary },
-              ]}
-            >
-              {addedFeedback ? (
-                <>
-                  <Check size={18} color={colors.accent} />
-                  <Text style={[styles.addCtaText, { color: colors.accent }]}>
-                    Added to Basket!
-                  </Text>
-                </>
-              ) : (
-                <>
-                  <ShoppingBag size={18} color={colors.white} />
-                  <Text style={styles.addCtaText}>
-                    Add to Cart • {formatEuro(lineTotal)}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
+            <View ref={addCtaRef} collapsable={false} style={styles.addCtaWrap}>
+              <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
+                <TouchableOpacity
+                  activeOpacity={0.88}
+                  onPress={handleAdd}
+                  style={[
+                    styles.addCta,
+                    addedFeedback && { backgroundColor: colors.secondary },
+                  ]}
+                >
+                  {addedFeedback ? (
+                    <>
+                      <Check size={18} color={colors.accent} />
+                      <Text
+                        style={[styles.addCtaText, { color: colors.accent }]}
+                      >
+                        Added to Basket!
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <ShoppingBag size={18} color={colors.white} />
+                      <Text style={styles.addCtaText}>
+                        Add to Cart • {formatEuro(lineTotal)}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </Animated.View>
+            </View>
           </View>
         </>
       )}
@@ -397,17 +465,6 @@ export function ProductDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  loaderBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-  },
-  loaderText: {
-    fontSize: 13,
-    color: colors.muted,
-    fontWeight: '600',
-  },
   scrollContent: {
     paddingBottom: 110,
   },
@@ -598,8 +655,11 @@ const styles = StyleSheet.create({
   relatedRow: {
     gap: spacing.md,
   },
-  relatedCard: {
+  relatedCardWrap: {
     width: 136,
+  },
+  relatedCard: {
+    width: '100%',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -660,8 +720,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.heading,
   },
-  addCta: {
+  addCtaWrap: {
     flex: 1,
+  },
+  addCta: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

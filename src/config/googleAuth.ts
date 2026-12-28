@@ -6,7 +6,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
  *
  * Example: '1234567890-abcdefg.apps.googleusercontent.com'
  */
-export const GOOGLE_WEB_CLIENT_ID = '479512592570-9f9tqtd1tqbm2m7nqfodlcr4tblfhjjo.apps.googleusercontent.com';
+export const GOOGLE_WEB_CLIENT_ID = '671698152246-l38tue8ijnnrrsa4ghiv6arrmv8sdao9.apps.googleusercontent.com';
 
 let configured = false;
 

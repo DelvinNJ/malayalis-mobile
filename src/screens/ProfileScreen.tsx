@@ -40,6 +40,7 @@ import {
   updateCustomerProfile,
 } from '../api/contentApi';
 import { APP_INFO, APP_VERSION_LABEL } from '../config/appInfo';
+import { ACTIVE_ENV, ENV_CONFIG } from '../config/env';
 import { useAppStore } from '../stores/useAppStore';
 import { colors, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
@@ -80,16 +81,6 @@ export function ProfileScreen() {
   const [savingProfile, setSavingProfile] = useState(false);
 
   const totalOrdersCount = accountStats?.orders_count ?? orders.length;
-  const inProgressCount =
-    accountStats?.active_orders_count ??
-    orders.filter((o) =>
-      ['pending', 'processing', 'ready_for_pickup', 'picked_up'].includes(
-        o.status
-      )
-    ).length;
-  const deliveredCount =
-    accountStats?.delivered_orders_count ??
-    orders.filter((o) => o.status === 'delivered').length;
   const addressesCount = accountStats?.addresses_count ?? addresses.length;
 
   const handleRefresh = async () => {
@@ -317,28 +308,6 @@ export function ProfileScreen() {
           </View>
         )}
 
-        {/* Stats */}
-        {user && (
-          <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statNum}>{totalOrdersCount}</Text>
-              <Text style={styles.statLabel}>Orders</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: colors.warning }]}>
-                {inProgressCount}
-              </Text>
-              <Text style={styles.statLabel}>Active</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: colors.success }]}>
-                {deliveredCount}
-              </Text>
-              <Text style={styles.statLabel}>Delivered</Text>
-            </View>
-          </View>
-        )}
-
         {/* Push Notifications Card */}
         {user && (
           <View style={styles.pushCard}>
@@ -492,6 +461,7 @@ export function ProfileScreen() {
         <View style={styles.versionWrap}>
           <Text style={styles.versionText}>
             {APP_INFO.name} {APP_VERSION_LABEL}
+            {ACTIVE_ENV !== 'production' ? ` • ${ENV_CONFIG.label}` : ''}
             {apiVersion ? ` • API ${apiVersion}` : ''}
           </Text>
           <View style={styles.versionStatusRow}>
@@ -685,31 +655,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: colors.white,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  statBox: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  statNum: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: colors.primary,
-  },
-  statLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.muted,
-    marginTop: 2,
-    textTransform: 'uppercase',
   },
   pushCard: {
     flexDirection: 'row',

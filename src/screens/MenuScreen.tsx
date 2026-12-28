@@ -33,6 +33,10 @@ import { StoreTypeBar } from '../components/StoreTypeBar';
 import { ProductCard } from '../components/ProductCard';
 import { StoreCard } from '../components/StoreCard';
 import { EmptyState } from '../components/EmptyState';
+import {
+  ProductGridSkeleton,
+  StoreListSkeleton,
+} from '../components/SkeletonLoader';
 import { MainTabParamList, RootStackParamList } from '../navigation/types';
 import {
   Category,
@@ -493,10 +497,7 @@ export function MenuScreen() {
           )}
           ListEmptyComponent={
             loadingStores ? (
-              <View style={styles.emptyLoader}>
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={styles.footerLoaderText}>Loading stores...</Text>
-              </View>
+              <StoreListSkeleton count={3} />
             ) : storesError ? (
               <EmptyState
                 icon={<WifiOff size={28} color={colors.warning} />}
@@ -725,12 +726,7 @@ export function MenuScreen() {
           }
           ListEmptyComponent={
             loadingProducts ? (
-              <View style={styles.emptyLoader}>
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={styles.footerLoaderText}>
-                  Loading menu items...
-                </Text>
-              </View>
+              <ProductGridSkeleton rows={3} />
             ) : productsError ? (
               <EmptyState
                 icon={<WifiOff size={28} color={colors.warning} />}

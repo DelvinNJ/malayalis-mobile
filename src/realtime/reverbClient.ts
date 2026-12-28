@@ -37,23 +37,43 @@ export function subscribeToUserOrders({
   }
 
   const host =
-    realtimeConfig?.host && realtimeConfig.host !== 'localhost'
+    realtimeConfig?.host &&
+    realtimeConfig.host !== 'localhost' &&
+    realtimeConfig.host !== '127.0.0.1'
       ? realtimeConfig.host
       : REVERB_CONFIG.host;
   const port = realtimeConfig?.port || REVERB_CONFIG.port;
-  const wsScheme = realtimeConfig?.scheme === 'https' ? 'wss' : 'ws';
+  const wsScheme =
+    (realtimeConfig?.scheme || REVERB_CONFIG.scheme) === 'https' ? 'wss' : 'ws';
+  const isDefaultPort =
+    (wsScheme === 'wss' && port === 443) || (wsScheme === 'ws' && port === 80);
+  const hostWithPort = isDefaultPort ? host : `${host}:${port}`;
   const channelName = `private-user.${userId}`;
-  const wsUrl = `${wsScheme}://${host}:${port}/app/${encodeURIComponent(
+  const wsUrl = `${wsScheme}://${hostWithPort}/app/${encodeURIComponent(
     appKey
   )}?protocol=7&client=js&version=8.4.0&flash=false`;
 
   const broadcastingAuthUrl = API_BASE_URL.replace(/\/v1\/?$/, '/broadcasting/auth');
+  const originMatch = API_BASE_URL.match(/^(https?:\/\/[^/]+)/i);
+  const originHeader = originMatch
+    ? originMatch[1]
+    : `${wsScheme === 'wss' ? 'https' : 'http'}://${host}`;
 
   let ws: WebSocket | null = null;
   let closedManually = false;
 
   try {
-    ws = new WebSocket(wsUrl);
+    // React Native's native WebSocket supports passing custom headers (3rd arg)
+    // so Laravel Reverb's strict `allowed_origins` check succeeds on mobile.
+    ws = new (WebSocket as unknown as new (
+      url: string,
+      protocols?: string | string[] | null,
+      options?: { headers?: Record<string, string> }
+    ) => WebSocket)(wsUrl, null, {
+      headers: {
+        Origin: originHeader,
+      },
+    });
   } catch {
     onConnectionChange?.(false);
     return () => {};

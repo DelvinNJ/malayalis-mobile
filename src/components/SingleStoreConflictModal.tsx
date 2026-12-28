@@ -1,20 +1,71 @@
-import React from 'react';
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import {
+  Animated,
+  Modal,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { AlertTriangle } from 'lucide-react-native';
 import { useAppStore } from '../stores/useAppStore';
+import { useCartFeedback } from '../context/CartFeedbackContext';
 import { colors, radius, spacing } from '../theme/theme';
 
 export function SingleStoreConflictModal() {
   const pendingConflict = useAppStore((s) => s.pendingConflict);
   const resolveConflictAndAdd = useAppStore((s) => s.resolveConflictAndAdd);
   const dismissConflict = useAppStore((s) => s.dismissConflict);
+  const { triggerAddToCart } = useCartFeedback();
+
+  const cardScale = useRef(new Animated.Value(0.88)).current;
+  const cardOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!pendingConflict) return;
+    cardScale.setValue(0.88);
+    cardOpacity.setValue(0);
+    Animated.parallel([
+      Animated.spring(cardScale, {
+        toValue: 1,
+        friction: 6,
+        tension: 120,
+        useNativeDriver: true,
+      }),
+      Animated.timing(cardOpacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [pendingConflict, cardOpacity, cardScale]);
 
   if (!pendingConflict) return null;
+
+  const handleConfirm = async () => {
+    const payload = {
+      imageUrl: pendingConflict.product.image_url,
+      productName: pendingConflict.variant
+        ? `${pendingConflict.product.name} (${pendingConflict.variant.name})`
+        : pendingConflict.product.name,
+      quantity: pendingConflict.quantity,
+    };
+    await resolveConflictAndAdd();
+    triggerAddToCart(payload);
+  };
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={dismissConflict}>
       <View style={styles.backdrop}>
-        <View style={styles.card}>
+        <Animated.View
+          style={[
+            styles.card,
+            {
+              opacity: cardOpacity,
+              transform: [{ scale: cardScale }],
+            },
+          ]}
+        >
           <View style={styles.iconCircle}>
             <AlertTriangle size={26} color={colors.warning} />
           </View>
@@ -36,14 +87,14 @@ export function SingleStoreConflictModal() {
               <Text style={styles.cancelText}>Keep Current</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={resolveConflictAndAdd}
+              onPress={handleConfirm}
               style={styles.confirmBtn}
               activeOpacity={0.85}
             >
               <Text style={styles.confirmText}>Clear & Add</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
+  Animated,
+  Easing,
   Image,
   RefreshControl,
   ScrollView,
@@ -23,6 +25,7 @@ import { getItemUnitPrice, useAppStore } from '../stores/useAppStore';
 import { colors, formatEuro, radius, shadow, spacing } from '../theme/theme';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { EmptyState } from '../components/EmptyState';
+import { AnimatedPressScale } from '../components/AnimatedPressScale';
 import { RootStackParamList } from '../navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -90,6 +93,41 @@ export function CartScreen() {
   const storeName = store?.name || cartItems[0]?.product.store_name || '';
   const storeAddress = [store?.address, store?.city].filter(Boolean).join(', ');
 
+  // Smooth animated free-delivery progress bar
+  const progressAnim = useRef(new Animated.Value(progressPct)).current;
+  useEffect(() => {
+    Animated.timing(progressAnim, {
+      toValue: progressPct,
+      duration: 420,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [progressPct, progressAnim]);
+
+  // Subtle spring highlight on the total price when items/quantities change
+  const totalScale = useRef(new Animated.Value(1)).current;
+  const prevTotalRef = useRef(total);
+  useEffect(() => {
+    if (prevTotalRef.current !== total && cartItems.length > 0) {
+      totalScale.stopAnimation();
+      Animated.sequence([
+        Animated.spring(totalScale, {
+          toValue: 1.08,
+          friction: 5,
+          tension: 240,
+          useNativeDriver: true,
+        }),
+        Animated.spring(totalScale, {
+          toValue: 1,
+          friction: 6,
+          tension: 180,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+    prevTotalRef.current = total;
+  }, [total, cartItems.length, totalScale]);
+
   return (
     <ScreenLayout
       title="Your Basket"
@@ -106,7 +144,7 @@ export function CartScreen() {
         <EmptyState
           icon={<ShoppingBasket size={32} color={colors.primary} />}
           title="Your basket is empty"
-          subtitle="Explore authentic Kerala meals and fresh Malta groceries to start an order."
+          subtitle="Explore authentic Asian meals and fresh Malta groceries to start an order."
           actionLabel="Explore Menu"
           onAction={() =>
             navigation.navigate('MainTabs', { screen: 'MenuTab' })
@@ -153,8 +191,17 @@ export function CartScreen() {
                   </Text>
                 </View>
                 <View style={styles.progressTrack}>
-                  <View
-                    style={[styles.progressFill, { width: `${progressPct}%` }]}
+                  <Animated.View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: progressAnim.interpolate({
+                          inputRange: [0, 100],
+                          outputRange: ['0%', '100%'],
+                          extrapolate: 'clamp',
+                        }),
+                      },
+                    ]}
                   />
                 </View>
               </View>
@@ -242,29 +289,37 @@ export function CartScreen() {
               <View style={styles.summaryDivider} />
               <View style={styles.summaryRow}>
                 <Text style={styles.totalLabel}>Total (COD)</Text>
-                <Text style={styles.totalVal}>{formatEuro(total)}</Text>
+                <Animated.Text
+                  style={[
+                    styles.totalVal,
+                    { transform: [{ scale: totalScale }] },
+                  ]}
+                >
+                  {formatEuro(total)}
+                </Animated.Text>
               </View>
             </View>
           </ScrollView>
 
           {/* Checkout CTA */}
           <View style={styles.footer}>
-            <TouchableOpacity
-              activeOpacity={0.88}
+            <AnimatedPressScale
               onPress={() =>
                 user
                   ? navigation.navigate('Checkout')
                   : navigation.navigate('Auth')
               }
-              style={styles.checkoutBtn}
+              scaleTo={0.97}
             >
-              <Text style={styles.checkoutText}>
-                {user
-                  ? `Proceed to Checkout • ${formatEuro(total)}`
-                  : 'Sign In with Google to Checkout'}
-              </Text>
-              <ArrowRight size={18} color={colors.white} />
-            </TouchableOpacity>
+              <View style={styles.checkoutBtn}>
+                <Text style={styles.checkoutText}>
+                  {user
+                    ? `Proceed to Checkout • ${formatEuro(total)}`
+                    : 'Sign In with Google to Checkout'}
+                </Text>
+                <ArrowRight size={18} color={colors.white} />
+              </View>
+            </AnimatedPressScale>
           </View>
         </View>
       )}
