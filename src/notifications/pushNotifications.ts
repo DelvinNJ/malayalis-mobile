@@ -5,6 +5,7 @@ import notifee, {
   EventType,
 } from '@notifee/react-native';
 import {
+  deleteToken,
   getInitialNotification,
   getMessaging,
   getToken,
@@ -92,21 +93,36 @@ export async function registerPushTokenWithBackend(): Promise<string | null> {
   }
 }
 
+export async function deleteLocalFcmToken(): Promise<void> {
+  try {
+    const messaging = getMessaging();
+    await deleteToken(messaging);
+  } catch {
+    // Ignore native Firebase cleanup errors
+  }
+}
+
 export async function unregisterPushTokenFromBackend(
   knownToken?: string | null
-): Promise<void> {
+): Promise<string | null> {
+  let token: string | null = knownToken ?? null;
+
   try {
-    let token = knownToken ?? null;
     if (!token) {
       const messaging = getMessaging();
       token = await getToken(messaging).catch(() => null);
     }
     if (token) {
-      await removeDeviceTokenApi(token);
+      await removeDeviceTokenApi(token).catch(() => {});
     }
   } catch {
     // Ignore network or native errors during logout
+  } finally {
+    // Always invalidate local FCM token so a logged-out device cannot receive stale pushes
+    await deleteLocalFcmToken();
   }
+
+  return token;
 }
 
 function extractOrderId(data?: Record<string, unknown>): number | null {
@@ -120,14 +136,18 @@ interface NotificationListenerCallbacks {
   onOpenOrder: (orderId: number) => void;
   onOrderStatusReceived?: (orderId: number, status?: OrderStatus) => void;
   onTokenRefreshed?: (token: string) => void;
+  isAuthenticated?: () => boolean | Promise<boolean>;
 }
 
 export function setupPushNotificationListeners({
   onOpenOrder,
   onOrderStatusReceived,
   onTokenRefreshed,
+  isAuthenticated,
 }: NotificationListenerCallbacks): () => void {
   ensureOrderNotificationChannel();
+  const canDeliver = async (): Promise<boolean> =>
+    isAuthenticated ? Boolean(await isAuthenticated()) : true;
 
   let unsubMessage: (() => void) | null = null;
   let unsubOpened: (() => void) | null = null;
@@ -139,6 +159,10 @@ export function setupPushNotificationListeners({
 
     // 1. Foreground FCM push -> display crisp Notifee heads-up notification + live store update
     unsubMessage = onMessage(messaging, async (remoteMessage: RemoteMessage) => {
+      if (!(await canDeliver())) {
+        return;
+      }
+
       const title =
         remoteMessage.notification?.title || 'iUMAMi Order Update';
       const body =
@@ -175,8 +199,8 @@ export function setupPushNotificationListeners({
     });
 
     // 2. User tapped a foreground Notifee notification
-    unsubNotifee = notifee.onForegroundEvent(({ type, detail }) => {
-      if (type === EventType.PRESS) {
+    unsubNotifee = notifee.onForegroundEvent(async ({ type, detail }) => {
+      if (type === EventType.PRESS && (await canDeliver())) {
         const orderId = extractOrderId(detail.notification?.data);
         if (orderId) {
           onOpenOrder(orderId);
@@ -187,7 +211,10 @@ export function setupPushNotificationListeners({
     // 3. User tapped an FCM notification while app was in background
     unsubOpened = onNotificationOpenedApp(
       messaging,
-      (remoteMessage: RemoteMessage) => {
+      async (remoteMessage: RemoteMessage) => {
+        if (!(await canDeliver())) {
+          return;
+        }
         const orderId = extractOrderId(remoteMessage.data);
         if (orderId) {
           onOpenOrder(orderId);
@@ -197,8 +224,11 @@ export function setupPushNotificationListeners({
 
     // 4. App launched from killed/quit state via FCM notification tap
     getInitialNotification(messaging)
-      .then((initialMessage) => {
-        const orderId = extractOrderId(initialMessage?.data);
+      .then(async (initialMessage) => {
+        if (!initialMessage || !(await canDeliver())) {
+          return;
+        }
+        const orderId = extractOrderId(initialMessage.data);
         if (orderId) {
           onOpenOrder(orderId);
         }

@@ -146,6 +146,8 @@ export interface AdBanner {
   product_id: number;
   product_name?: string;
   product_slug: string;
+  product_price?: number | null;
+  product_sale_price?: number | null;
   title: string;
   subtitle?: string;
   description?: string;

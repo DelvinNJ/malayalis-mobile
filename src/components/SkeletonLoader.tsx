@@ -64,8 +64,19 @@ export function SkeletonBox({
 export function HomeSkeleton() {
   return (
     <View style={styles.homeWrap}>
-      {/* Banner Skeleton */}
-      <SkeletonBox height={148} borderRadius={radius.xl} />
+      {/* Stacked Spotlight Banner Skeleton */}
+      <View style={styles.adBoneWrap}>
+        <SkeletonBox width="44%" height={16} borderRadius={radius.sm} />
+        <View style={styles.adCardBone}>
+          <SkeletonBox height={142} borderRadius={radius.md} />
+          <SkeletonBox width="38%" height={14} borderRadius={radius.full} style={styles.mt10} />
+          <SkeletonBox width="78%" height={16} borderRadius={radius.sm} style={styles.mt6} />
+          <View style={styles.adFooterBone}>
+            <SkeletonBox width="30%" height={18} borderRadius={radius.sm} />
+            <SkeletonBox width="34%" height={32} borderRadius={radius.md} />
+          </View>
+        </View>
+      </View>
 
       {/* Popular Stores Row Skeleton */}
       <View style={styles.sectionBlock}>
@@ -341,6 +352,22 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  adBoneWrap: {
+    gap: spacing.sm,
+  },
+  adCardBone: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+  },
+  adFooterBone: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
   },
   mt6: { marginTop: 6 },
   mt8: { marginTop: 8 },
