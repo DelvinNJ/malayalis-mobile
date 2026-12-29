@@ -41,6 +41,7 @@ import {
   saveAuthToken,
 } from '../storage/tokenStorage';
 import {
+  deleteLocalFcmToken,
   registerPushTokenWithBackend,
   unregisterPushTokenFromBackend,
 } from '../notifications/pushNotifications';
@@ -261,11 +262,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch (err: any) {
       const status = err?.response?.status;
       if (status === 401 || status === 403) {
+        await deleteLocalFcmToken();
         await clearAuthToken();
         setApiAuthToken(null);
         set({
           user: null,
           authToken: null,
+          fcmToken: null,
           accountStats: null,
           authInitialized: true,
           authLoading: false,
@@ -334,11 +337,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   clearSessionLocally: async () => {
+    await deleteLocalFcmToken();
     await clearAuthToken();
     setApiAuthToken(null);
     set({
       user: null,
       authToken: null,
+      fcmToken: null,
       accountStats: null,
       cartItems: [],
       cartStore: null,
@@ -353,12 +358,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     const token = get().authToken;
     const fcmToken = get().fcmToken;
     if (token) {
-      await unregisterPushTokenFromBackend(fcmToken);
+      const removedFcmToken = await unregisterPushTokenFromBackend(fcmToken);
       try {
-        await logoutFromApi(false);
+        await logoutFromApi(false, removedFcmToken);
       } catch {
         // Still clear local session if offline
       }
+    } else {
+      await deleteLocalFcmToken();
     }
     try {
       await firebaseSignOut(getAuth());

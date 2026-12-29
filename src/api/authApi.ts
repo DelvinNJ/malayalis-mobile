@@ -19,6 +19,12 @@ export async function fetchCurrentUser(): Promise<MeResponse['data']> {
   return data.data;
 }
 
-export async function logoutFromApi(allDevices = false): Promise<void> {
-  await apiClient.post('/auth/logout', { all_devices: allDevices });
+export async function logoutFromApi(
+  allDevices = false,
+  fcmToken?: string | null
+): Promise<void> {
+  await apiClient.post('/auth/logout', {
+    all_devices: allDevices,
+    ...(fcmToken ? { fcm_token: fcmToken } : {}),
+  });
 }

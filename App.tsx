@@ -7,6 +7,7 @@ import { CartFeedbackProvider } from './src/context/CartFeedbackContext';
 import { configureGoogleSignIn } from './src/config/googleAuth';
 import { navigateToOrderTracking } from './src/navigation/navigationRef';
 import { setupPushNotificationListeners } from './src/notifications/pushNotifications';
+import { loadAuthToken } from './src/storage/tokenStorage';
 import { useAppStore } from './src/stores/useAppStore';
 
 export default function App() {
@@ -20,6 +21,12 @@ export default function App() {
     hydrateAuth();
 
     const unsubscribePush = setupPushNotificationListeners({
+      isAuthenticated: async () => {
+        const state = useAppStore.getState();
+        if (state.authToken) return true;
+        if (state.authInitialized) return false;
+        return Boolean(await loadAuthToken());
+      },
       onOpenOrder: (orderId) => {
         navigateToOrderTracking(orderId);
       },
