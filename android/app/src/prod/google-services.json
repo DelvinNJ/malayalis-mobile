@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "639199212948",
+    "project_id": "malayalis-iumami-prod",
+    "storage_bucket": "malayalis-iumami-prod.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:639199212948:android:3a386634c3be4d9b8fcb81",
+        "android_client_info": {
+          "package_name": "com.iumamiapp.prod"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "639199212948-f2k7dmjl42795nkupn87tr615p8m3bpa.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.iumamiapp.prod",
+            "certificate_hash": "788b4b236b5946425f48327cb1f04814d350e3f1"
+          }
+        },
+        {
+          "client_id": "639199212948-7qrftageo0996bdscbakr5tncc02obt7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDJKQJmejLNVSlkhacYtYW7TZRI6FBNL_c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "639199212948-7qrftageo0996bdscbakr5tncc02obt7.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

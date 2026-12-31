@@ -7,17 +7,17 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:671698152246:android:9baff659dd25753be2e197",
+        "mobilesdk_app_id": "1:671698152246:android:dde41ea1a5bc5d33e2e197",
         "android_client_info": {
-          "package_name": "com.iumamiapp"
+          "package_name": "com.iumamiapp.uat"
         }
       },
       "oauth_client": [
         {
-          "client_id": "671698152246-iv886geubddinfqtrn4tfgpkgjakdvvq.apps.googleusercontent.com",
+          "client_id": "671698152246-5elmpgaf4lode58hrh2i5hi7eu5ecvv5.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.iumamiapp",
+            "package_name": "com.iumamiapp.uat",
             "certificate_hash": "788b4b236b5946425f48327cb1f04814d350e3f1"
           }
         },
